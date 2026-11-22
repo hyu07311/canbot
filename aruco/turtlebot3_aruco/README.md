@@ -157,10 +157,9 @@ yaml을 라파로 복사(`~/pi_camera.yaml`)해서 `camera_info_url` 로 지정.
 ## 6. 실행
 
 ```bash
-# 라파: Pi 카메라 + 마커 인식 (라파는 이것만 실행)
-ros2 run camera_ros camera_node --ros-args -p width:=640 -p height:=480 \
-  -p camera_info_url:=file:///home/turtlebot/pi_camera.yaml
-python3 aruco_node.py                  # 라파용 기본값 (USE_COMPRESSED = False)
+# 라파: Pi 카메라 + 마커 인식 (라파는 이것만 실행) — 스크립트는 ../pi_tools 를 라파 ~/turtlebot/pi_tools 에 둠
+~/turtlebot/pi_tools/start_camera.sh   # 전체 화각 1640x1232 → 640x480, ~/pi_camera.yaml 적용
+~/turtlebot/pi_tools/start_aruco.sh    # aruco_node.py (라파용 기본값 USE_COMPRESSED = False), 로그 /tmp/pi_aruco.log
 
 # Orin: 확인
 ros2 topic hz /aruco/bin_pose          # 10 Hz 이상
