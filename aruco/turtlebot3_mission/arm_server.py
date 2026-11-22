@@ -241,7 +241,11 @@ class ArmServer(Node):
             res.success, res.message = False, f"예외: {e}"
         finally:
             self.busy.release()
-        (self.get_logger().info if res.success else self.get_logger().error)(res.message)
+        # rclpy 는 같은 줄에서 로그 등급이 바뀌면 ValueError -> 다른 줄로 분리
+        if res.success:
+            self.get_logger().info(res.message)
+        else:
+            self.get_logger().error(res.message)
         return res
 
     def srv_look(self, _req, res):

@@ -37,11 +37,12 @@ from std_srvs.srv import Trigger
 WAYPOINTS = os.path.expanduser("~/slam_nav2/waypoints.yaml")
 if not os.path.exists(WAYPOINTS) and os.path.exists(os.path.expanduser("~/waypoints.yaml")):
     WAYPOINTS = os.path.expanduser("~/waypoints.yaml")
-STEPS = ["init", "go_trash", "look", "detect", "pick", "stow",
+STEPS = ["init", "go_trash", "approach", "look", "detect", "pick", "stow",
          "go_bin", "align", "drop", "stow", "go_start"]
 STEP_INFO = {
     "init": "출발점 초기 위치 설정 · Nav2 준비 확인",
-    "go_trash": "Nav2: 쓰레기 지점(TRASH)으로 이동",
+    "go_trash": "Nav2: 쓰레기 지점(TRASH, 캔 거치대 앞)으로 이동",
+    "approach": "캔 거치대 마커(ID 3) 정렬 + 직진 (/stand_aligner/align) → 캔이 팔 앞 약 0.30 m, 실패 시 TRASH 재이동 후 재시도",
     "look": "팔 관측 자세 (/arm/look)",
     "detect": "YOLO 캔 인식 대기 (안 보이면 제자리 좌우 회전 후 재시도)",
     "pick": "집기 (/grasp/pick), 실패 시 재인식 후 재시도",
@@ -59,7 +60,7 @@ DETECT_TURNS = [0.35, -0.70, 0.35]   # 못 찾으면 이만큼(rad) 차례로 �
 PICK_RETRIES = 1
 ALIGN_RETRIES = 1
 SERVICE_TIMEOUT = {"/arm/look": 40, "/arm/stow": 40, "/grasp/pick": 60,
-                   "/bin_aligner/align": 50, "/drop/place": 90}
+                   "/stand_aligner/align": 80, "/bin_aligner/align": 50, "/drop/place": 90}
 
 
 def spin_until(node, future, timeout=None):
@@ -232,23 +233,28 @@ class Mission(Node):
             self.log(f"  집기 실패: {msg}")
         return False, "집기 재시도 모두 실패"
 
-    def step_align(self):
+    def align_at(self, point, service):
+        """마커 정렬 서비스 호출, 실패하면 Nav2 로 point 에 다시 간 뒤 재시도."""
         for attempt in range(ALIGN_RETRIES + 1):
             if attempt:
-                self.log("  BIN 지점으로 다시 이동 후 재정렬합니다.")
-                ok, msg = self.go("BIN")
+                self.log(f"  {point} 지점으로 다시 이동 후 재정렬합니다.")
+                ok, msg = self.go(point)
                 if not ok:
                     return False, msg
-            ok, msg = self.call("/bin_aligner/align")
+            ok, msg = self.call(service)
             if ok:
                 return True, msg
             self.log(f"  정렬 실패: {msg}")
         return False, "정렬 재시도 모두 실패"
 
+    def step_align(self):
+        return self.align_at("BIN", "/bin_aligner/align")
+
     def run_step(self, step):
         return {
             "init": self.step_init,
             "go_trash": lambda: self.go("TRASH"),
+            "approach": lambda: self.align_at("TRASH", "/stand_aligner/align"),
             "look": lambda: self.call("/arm/look"),
             "detect": self.step_detect,
             "pick": self.step_pick,
