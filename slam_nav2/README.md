@@ -15,12 +15,14 @@ PC에서 TurtleBot3(waffle_pi, LDS-03)로 검증한 SLAM·Nav2·웨이포인트 
 | `slam.sh` | `scan_fix.py` + slam_toolbox 동시 실행 (맵핑) |
 | `save_map.sh [이름]` | 지도를 `maps/<이름>.yaml`로 저장 (기본 `map`) |
 | `nav2.sh [지도.yaml]` | Nav2 실행 (기본 `maps/map.yaml`) |
+| `lidar.sh` | LDS-03 라이다 실행 (Orin USB, `config/lidar_lds03.yaml`) |
 | `motor_on.sh` | 모터 토크 켜기 |
 | `scripts/scan_fix.py` | `/scan` → `/scan_fixed` (360개, 1도 간격) 보정 |
 | `scripts/auto_map.py [초]` | 라이다 기반 저속 자율 맵핑 주행 (기본 180초) |
 | `scripts/goto_pin.py x,y[,yaw]` | 좌표로 Nav2 목표 전송 |
 | `scripts/waypoint_nav.py` | 웨이포인트 저장·표시·순서 주행 (`waypoints.yaml`에 저장) |
 | `config/slam_params.yaml` | slam_toolbox online_async 기본값 + `scan_topic: /scan_fixed` |
+| `config/lidar_lds03.yaml` | coin_d4_driver 설정 (포트를 USB 고유 경로로, udev 별칭 불필요) |
 | `config/nav2_params.yaml` | turtlebot3_navigation2 humble `waffle_pi.yaml` 원본 (Nav2는 `/scan` 사용) |
 | `rviz/slam.rviz` | 맵핑용 RViz |
 | `rviz/nav_waypoints.rviz` | Nav2 + 웨이포인트 표시용 RViz |
@@ -40,7 +42,7 @@ echo 'source ~/slam_nav2/env.sh' >> ~/.bashrc
   `turtlebot3_bringup robot.launch.py` 대신 **`turtlebot3_manipulation_bringup base.launch.py`**(바퀴·팔, `/odom`·`/cmd_vel`)와
   **LDS-03 드라이버**를 따로 띄운다. `~/turtlebot3_ws`에 `turtlebot3_manipulation`(humble)과
   `coin_d4_driver`(https://github.com/ROBOTIS-GIT/coin_d4_driver)를 빌드해 둔다. `env.sh`는 이 워크스페이스가 있으면 자동으로 source한다.
-  (Orin 설치 상태: 이 폴더 `~/slam_nav2` 설치 완료, `coin_d4_driver` 빌드 전 · bringup 조합 실기 확인 전)
+  (Orin 확인 완료 2026-11-22: `coin_d4_driver` 빌드, `/scan` 10 Hz, bringup + 라이다 + slam.sh 로 `map→odom→base_footprint`, `base_scan` TF 와 `/map` 생성 확인)
 
 ## 1. 맵핑 (SLAM)
 
@@ -49,7 +51,7 @@ echo 'source ~/slam_nav2/env.sh' >> ~/.bashrc
 | 터미널 | 명령 |
 |---|---|
 | 1 | `ros2 launch turtlebot3_manipulation_bringup base.launch.py` (OpenCR: 바퀴·팔) |
-| 1' | `ros2 launch coin_d4_driver single_lidar_node.launch.py` (LDS-03, Orin USB) |
+| 1' | `~/slam_nav2/lidar.sh` (LDS-03, Orin USB) |
 | 2 | `~/slam_nav2/slam.sh` |
 | 3 | `rviz2 -d ~/slam_nav2/rviz/slam.rviz` (화면이 있을 때) |
 | 4 | `python3 ~/slam_nav2/scripts/auto_map.py 180` 또는 `ros2 run turtlebot3_teleop teleop_keyboard` |

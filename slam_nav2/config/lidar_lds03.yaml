@@ -1,0 +1,11 @@
+# LDS-03 (coin_d4_driver) - Orin USB 연결용. 원본 coin_d4_driver/params/single_lidar_node.yaml 에서 port 만 변경
+# 실행: ros2 launch coin_d4_driver single_lidar_node.launch.py single_lidar_node_param:=$HOME/slam_nav2/config/lidar_lds03.yaml
+/**:
+  ros__parameters:
+    port: "/dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0"  # Orin USB, udev 별칭 대신 고유 경로
+    frame_id: "base_scan"
+    baudrate: 230400
+    version: 4
+    topic_name: "scan"
+    reverse: False
+    warmup_time: 5  # seconds

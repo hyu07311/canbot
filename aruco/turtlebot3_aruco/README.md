@@ -56,7 +56,7 @@ TurtleBot3 Waffle Pi + OpenMANIPULATOR-X(RM-X52-TNM) 쓰레기 수거 시연에�
 | 0 | 원형 쓰레기통 (지름 19 cm, 높이 20 cm) | 60 mm | 원통 곡면 보정 | `/aruco/bin_pose`, `/aruco/bin_center` |
 | 1 | 주요 포인트 | 80 mm | 평면, 이동 중 위치 보정 | `/aruco/wall_1_pose` |
 | 2 | 주요 포인트 | 80 mm | 평면, 이동 중 위치 보정 | `/aruco/wall_2_pose` |
-| 3 | 콜라캔 거치대 | 80 mm | 평면, 거치대 접근 보정 | `/aruco/wall_3_pose` (코드 이름 변경 예정: `stand`) |
+| 3 | 콜라캔 거치대 | 80 mm | 평면, 거치대 접근 보정 | `/aruco/stand_pose` |
 
 | 쓰레기통 (60 mm) | 벽 (80 mm) |
 |---|---|
@@ -151,7 +151,7 @@ yaml을 라파로 복사(`~/pi_camera.yaml`)해서 `camera_info_url` 로 지정.
 # 라파: Pi 카메라 + 마커 인식 (라파는 이것만 실행)
 ros2 run camera_ros camera_node --ros-args -p width:=640 -p height:=480 \
   -p camera_info_url:=file:///home/turtlebot/pi_camera.yaml
-python3 aruco_node.py                  # USE_COMPRESSED = False
+python3 aruco_node.py                  # 라파용 기본값 (USE_COMPRESSED = False)
 
 # Orin: 확인
 ros2 topic hz /aruco/bin_pose          # 10 Hz 이상
@@ -174,11 +174,11 @@ MARKERS = {
     0: dict(name="bin",    size=0.060, cyl_radius=0.095),  # 원형 쓰레기통 (지름 19 cm)
     1: dict(name="wall_1", size=0.080),
     2: dict(name="wall_2", size=0.080),
-    3: dict(name="wall_3", size=0.080),                     # ID 3 = 콜라캔 거치대 (이름 변경 예정)
+    3: dict(name="stand",  size=0.080),                     # ID 3 = 콜라캔 거치대
 }
 OFFSET = {}            # 실측 보정값 (m, 카메라 광학 프레임) 예: {0: (0.0, 0.0, 0.004)}
 AVG_N = 5              # 이동 평균 프레임 수
-USE_COMPRESSED = False # 라파에서 실행: False (현재 구성, 코드 기본값 True 를 바꿔서 실행) / Orin에서 압축 영상 구독: True
+USE_COMPRESSED = False # 라파에서 실행: False (현재 구성, 기본값) / Orin에서 압축 영상 구독: True
 ```
 
 | 함수 | 역할 |

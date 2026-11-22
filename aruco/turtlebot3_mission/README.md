@@ -105,11 +105,11 @@ turtlebot3_manipulation 표준 마운트(`link1` = `base_link` + (−0.092, 0, 0
 ```bash
 # 라파 — Pi 카메라 + ArUco 인식만
 ros2 run camera_ros camera_node --ros-args -p width:=640 -p height:=480 -p camera_info_url:=file:///home/turtlebot/pi_camera.yaml
-python3 turtlebot3_aruco/aruco_node.py                            # USE_COMPRESSED = False
+python3 turtlebot3_aruco/aruco_node.py                            # 라파용 기본값
 
 # Orin — 각각 터미널
 ros2 launch turtlebot3_manipulation_bringup base.launch.py        # OpenCR: 바퀴·팔 (pick&place 참고)
-ros2 launch coin_d4_driver single_lidar_node.launch.py            # LDS-03 (Orin USB)
+~/slam_nav2/lidar.sh                                              # LDS-03 (Orin USB)
 ros2 launch turtlebot3_manipulation_moveit_config move_group.launch.py use_sim:=false
 ~/slam_nav2/nav2.sh                                               # 미리 만든 지도 ~/slam_nav2/maps/map.yaml
 python3 turtlebot3_aruco/bin_aligner.py --ros-args -p advance:=0.12
