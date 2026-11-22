@@ -1,7 +1,7 @@
 # 시연 시나리오 상위 노드 (mission) · 팔 서비스
 
 출발 → 쓰레기 줍기 → 쓰레기통에 버리기 전체를 순서대로 실행하는 노드와, 그에 필요한 팔 서비스 서버.
-모두 **Orin**에서 실행한다. (라파는 베이스 bringup · Pi 카메라)
+모두 **Orin**에서 실행한다. (라파는 Pi 카메라 + ArUco 인식만. 바퀴·팔은 OpenCR → Orin)
 
 ## 1. 구성
 
@@ -39,14 +39,15 @@ mission_node.py ─┬─ Nav2 navigate_to_pose ──────────�
 
 ## 3. 준비
 
-### 3.1 웨이포인트 (11주차 `waypoint_nav.py` 와 같은 파일)
+### 3.1 웨이포인트 ([`slam_nav2`](../../slam_nav2/README.md) 의 `waypoint_nav.py`)
+시연 장소는 미리 SLAM으로 맵핑해 `~/slam_nav2/maps/map.yaml` 로 저장해 둔다.
 ```bash
-python3 ~/waypoint_nav.py record     # RViz Publish Point로 3곳 클릭
-nano ~/waypoints.yaml                # 이름을 START / TRASH / BIN 으로, yaw(도) 수정
+python3 ~/slam_nav2/scripts/waypoint_nav.py record     # RViz Publish Point로 3곳 클릭
+nano ~/slam_nav2/waypoints.yaml                        # 이름을 START / TRASH / BIN 으로, yaw(도) 수정
 ```
 ```yaml
 - {name: START, x: 0.0, y: 0.0, yaw: 0.0}
-- {name: TRASH, x: 3.2, y: 0.4, yaw: 0.0}     # 캔이 D435i 관측 범위에 들어오는 위치·방향
+- {name: TRASH, x: 3.2, y: 0.4, yaw: 0.0}     # 캔 거치대(ArUco ID 3) 앞, 캔이 D435i 관측 범위에 들어오는 위치·방향
 - {name: BIN,   x: 5.1, y: -0.6, yaw: 90.0}   # 쓰레기통 정면 약 0.3 m 앞, 통을 바라보는 방향
 ```
 
@@ -102,16 +103,17 @@ turtlebot3_manipulation 표준 마운트(`link1` = `base_link` + (−0.092, 0, 0
 ## 5. 실행
 
 ```bash
-# 라파
-ros2 launch turtlebot3_bringup robot.launch.py
-ros2 run camera_ros camera_node --ros-args -p width:=640 -p height:=480 -p camera_info_url:=file:///home/ubuntu/pi_camera.yaml
+# 라파 — Pi 카메라 + ArUco 인식만
+ros2 run camera_ros camera_node --ros-args -p width:=640 -p height:=480 -p camera_info_url:=file:///home/turtlebot/pi_camera.yaml
+python3 turtlebot3_aruco/aruco_node.py                            # USE_COMPRESSED = False
 
 # Orin — 각각 터미널
-ros2 launch <팔 하드웨어 + MoveIt launch>                         # 팀 가이드 6.7 / 9장
-ros2 launch nav2_bringup bringup_launch.py map:=$HOME/maps/map.yaml   # 또는 for_orin/nav2.sh
-python3 turtlebot3_aruco/aruco_node.py
+ros2 launch turtlebot3_manipulation_bringup base.launch.py        # OpenCR: 바퀴·팔 (pick&place 참고)
+ros2 launch coin_d4_driver single_lidar_node.launch.py            # LDS-03 (Orin USB)
+ros2 launch turtlebot3_manipulation_moveit_config move_group.launch.py use_sim:=false
+~/slam_nav2/nav2.sh                                               # 미리 만든 지도 ~/slam_nav2/maps/map.yaml
 python3 turtlebot3_aruco/bin_aligner.py --ros-args -p advance:=0.12
-<cola_detector 실행>
+ros2 run omx_cola_grasp cola_detector --ros-args -p model_path:=/home/orin/yolo/yolo26n.engine -p "target_class:=cup,bottle" -p conf_threshold:=0.25
 ros2 run omx_cola_grasp grasp_node --ros-args -r /cola/target_point:=/grasp/target -p execute:=true
 python3 turtlebot3_mission/arm_server.py
 

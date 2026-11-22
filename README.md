@@ -1,0 +1,93 @@
+# TurtleBot3 쓰레기 수거 로봇
+
+ROBOTIS **TurtleBot3 Waffle Pi + OpenMANIPULATOR-X**에 **Jetson Orin Nano**를 더해, 복도에서 쓰레기(콜라캔)를 주워
+ArUco 마커가 붙은 쓰레기통에 버리는 시연 프로젝트입니다.
+
+- 학부 수업 · 3인 팀 · 2026.09 ~
+- Ubuntu 22.04 · ROS 2 Humble · slam_toolbox · Nav2 · MoveIt 2 · YOLO26n (TensorRT) · OpenCV ArUco
+
+## 시연 시나리오
+
+시연 장소는 **SLAM으로 미리 지도를 만들어 두고**, 시연 때는 그 지도로 자율주행합니다.
+
+```
+① 출발         ② 이동 · 위치 보정            ③ 줍기                          ④ 이동            ⑤ 버리기
+출발점에서  →  Nav2 자율주행               →  캔 거치대(ArUco ID 3)로 접근  →  Nav2 자율주행  →  쓰레기통(ArUco ID 0) 정렬
+AMCL 초기화    주요 포인트 ArUco(ID 1·2)로      D435i + YOLO로 캔 인식           쓰레기통 지점      → 캔 투입
+               위치 정확도 보정                OpenMANIPULATOR-X로 집기
+```
+
+## 기반 하드웨어 (ROBOTIS)
+
+기본 구성은 ROBOTIS e-Manual의 TurtleBot3 Manipulation(TurtleBot3 + OpenMANIPULATOR-X)을 따르고, 여기에 Orin과 D435i를 추가했습니다.
+
+| 문서 | 링크 |
+|---|---|
+| TurtleBot3 | https://emanual.robotis.com/docs/en/platform/turtlebot3/overview/ |
+| TurtleBot3 Manipulation (OMX 장착) | https://emanual.robotis.com/docs/en/platform/turtlebot3/manipulation/ |
+| OpenMANIPULATOR-X | https://emanual.robotis.com/docs/en/platform/openmanipulator_x/overview/ |
+| OMX + RealSense D435 (마운트 STL) | https://emanual.robotis.com/docs/en/platform/openmanipulator_x/ros_perceptions/ |
+
+| 항목 | 내용 |
+|---|---|
+| 플랫폼 | TurtleBot3 Waffle Pi |
+| 매니퓰레이터 | OpenMANIPULATOR-X (4축 + 그리퍼) |
+| 라이다 | LDS-03 (터틀봇 기본) → **SLAM · Nav2** |
+| 뎁스 카메라 | Intel RealSense D435i, **OMX 손목에 장착**(로보티즈 마운트) → **YOLO 인식 · 거리** |
+| Pi 카메라 | Raspberry Pi Camera v2.1 (터틀봇 기본, 몸체 고정) → **ArUco 마커 인식** |
+
+## 보드 구성과 역할
+
+| 보드 | 역할 | 연결 |
+|---|---|---|
+| **Jetson Orin Nano** (메인, JetPack 6.2.1) | SLAM · Nav2 · YOLO(D435i) · 매니퓰레이터 조작(MoveIt 2) · 시나리오 진행 | OpenCR(USB) · LDS-03(USB) · D435i(USB) · 라파(유선 랜) |
+| **OpenCR** | 매니퓰레이터 조작 보조 — Orin의 명령을 다이나믹셀 모터(팔·그리퍼, 바퀴)로 전달 | Orin과 USB |
+| **Raspberry Pi 4** | **Pi 카메라 + ArUco 마커 인식만** 담당 → 결과(`/aruco/*`)를 Orin으로 | Orin과 유선 랜 |
+
+```
+                     [Jetson Orin Nano]  SLAM · Nav2 · YOLO · MoveIt · 시나리오
+                     /     |      |      \
+                 USB/     USB    USB      \ 유선 랜 (ROS 2, Cyclone DDS, ROS_DOMAIN_ID=30)
+                   /       |      |        \
+            [OpenCR]   [LDS-03] [D435i]   [Raspberry Pi 4]
+               |        라이다   손목 카메라     |
+     다이나믹셀 (팔·그리퍼·바퀴)              Pi 카메라 → ArUco 인식 → /aruco/*
+
+인터넷 · SSH: 각 보드 Wi-Fi (스마트폰 핫스팟)
+```
+
+## ArUco 마커
+
+`DICT_4X4_50`, 인쇄물·생성 코드는 [`aruco/turtlebot3_aruco`](aruco/turtlebot3_aruco/README.md).
+
+| ID | 위치 | 크기 | 용도 |
+|---|---|---|---|
+| 0 | 원형 쓰레기통 (지름 19 cm, 높이 20 cm) | 60 mm (원통 곡면 보정) | 쓰레기통 앞 정렬 → 투입 |
+| 1, 2 | 주요 포인트 (평면) | 80 mm | 이동 중 위치 정확도 보정 |
+| 3 | 콜라캔 거치대 (평면) | 80 mm | 거치대 접근 정확도 보정 |
+
+## 저장소 구성
+
+| 폴더 | 내용 | 상태 |
+|---|---|---|
+| [`slam_nav2/`](slam_nav2/README.md) | SLAM(slam_toolbox) · 지도 저장 · Nav2 · 웨이포인트 주행 스크립트 | PC에서 검증, Orin 설치 완료 · 시연 장소 맵핑 전 |
+| [`pick&place/`](pick%26place/README.md) | D435i + YOLO 캔 인식 → 집기 → 받침대에 놓기 (`omx_cola_grasp` 패키지), 손목 카메라 보정 | **실기 4회 연속 성공**, 오프라인 동작 |
+| [`aruco/turtlebot3_aruco/`](aruco/turtlebot3_aruco/README.md) | ArUco 인식 노드(원통 곡면 보정), 쓰레기통 정렬 노드, 인쇄용 마커 | 시뮬레이션 검증, 실기 전 |
+| [`aruco/turtlebot3_mission/`](aruco/turtlebot3_mission/README.md) | 시연 시나리오 상위 노드(`mission_node`), 팔 서비스(`arm_server`), OMX IK | 로직 검증, 실기 전 |
+| [`pi_to_orin/`](pi_to_orin/) | TurtleBot3 + OMX + Orin 통합 세팅 가이드 (PDF) | |
+
+## 진행 상황
+
+- [x] Jetson Orin Nano 환경 구축 (NVMe 부팅, ROS 2 Humble, MoveIt 2)
+- [x] YOLO26n TensorRT FP16 변환 (추론 37.8 ms → 10.9 ms)
+- [x] OpenCR ↔ Orin 연결, 팔·바퀴 구동 (`turtlebot3_manipulation`)
+- [x] 손목 D435i 보정 (핸드아이 + 손끝 터치) · 집기 → 놓기 실기 성공 (`pick&place`)
+- [x] SLAM · Nav2 스크립트 PC 검증, Orin 설치 (`slam_nav2`)
+- [x] ArUco 인식 노드 · 쓰레기통 정렬 노드 (시뮬레이션 45/45 수렴) · 인쇄물
+- [x] 시나리오 상위 노드 · 팔 서비스 코드 (로직 검증)
+- [ ] LDS-03을 Orin USB로 이동, Orin에 `coin_d4_driver` 빌드
+- [ ] 라파 유선 고정 IP(192.168.10.1) · Orin(192.168.10.2) Cyclone DDS 연동
+- [ ] 라파에서 Pi 카메라 + ArUco 인식 실행 (Pi 카메라 캘리브레이션)
+- [ ] 시연 장소 SLAM 맵핑 → 지도 저장 → Nav2 주행
+- [ ] 주요 포인트(ID 1·2)로 위치 보정, 캔 거치대(ID 3) 접근
+- [ ] 쓰레기통 정렬 · 투입 실기, 전체 시나리오 리허설

@@ -5,6 +5,7 @@ TurtleBot3 Waffle Pi에 장착한 OpenMANIPULATOR-X로 **캔을 인식해 집고
 
 - Jetson Orin Nano (JetPack 6.2.1) · ROS 2 Humble · MoveIt 2 · YOLO26n (TensorRT) · RealSense D435i (손목 장착)
 - 패키지: [`omx_cola_grasp/`](omx_cola_grasp/) — 상세 설명·파라미터·보정 방법은 [패키지 README](omx_cola_grasp/README.md)
+- 전체 구성·보드 역할(Orin · OpenCR · 라즈베리파이)은 [저장소 README](../README.md)
 
 ## 동작
 
