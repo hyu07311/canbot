@@ -15,19 +15,89 @@ TurtleBot3 Waffle Pi에 장착한 OpenMANIPULATOR-X로 **캔을 인식해 집고
                     (뎁스 + 원 맞춤)       (빈손이면 중단)                 → 열기 → 뒤로 → home
 ```
 
-## 실행
+## 실행 순서
+
+| 터미널 | 역할 | 실행 순서 | 계속 켜둠 |
+|---|---|---|---|
+| 1 | 전체 시스템 (하드웨어·MoveIt·D435i·검출기·카메라 TF·grasp_node·RViz) | 1번째 | O |
+| 2 | 노드 확인 → 집기·놓기 실행 → 전원 끄기 | 터미널 1에 `모델 로드`, `You can start planning now!` 가 뜬 뒤 | X (작업할 때만) |
+| 3 | (필요할 때만) 카메라 보정 | 터미널 1이 뜬 뒤 | X |
+
+### 최초 1회만 (새 PC / 소스를 새로 받았을 때)
 
 ```bash
-source ~/turtlebot3_ws/install/setup.bash
-ros2 launch omx_cola_grasp system.launch.py           # 하드웨어·MoveIt·D435i·검출기·카메라TF·grasp_node·RViz
-ros2 run omx_cola_grasp pick_place                    # 측정 + 계산만
-ros2 run omx_cola_grasp pick_place --execute --off    # 집기 → 놓기 → 준비 자세 → 전원 끄기
-ros2 run omx_cola_grasp arm_off                       # 작업 안 할 때: 준비 자세 → 바로 토크 OFF
-bash omx_cola_grasp/tools/stop_all.sh                 # 남은 ROS 프로세스 정리
+source /opt/ros/humble/setup.bash
+# 패키지를 작업 공간에 두기 (이 폴더의 omx_cola_grasp)
+cp -r omx_cola_grasp ~/turtlebot3_ws/src/
+# 로보티즈 turtlebot3_manipulation (humble) 드라이버 종료 동작 수정: 끌 때 바로 토크 OFF
+cd ~/turtlebot3_ws/src/turtlebot3_manipulation
+patch -p1 < ~/turtlebot3_ws/src/omx_cola_grasp/patches/turtlebot3_manipulation_hardware_shutdown.patch
+# 빌드
+cd ~/turtlebot3_ws
+colcon build --symlink-install --packages-select turtlebot3_manipulation_hardware omx_cola_grasp
+source install/setup.bash
+# YOLO 오프라인 설정 (인터넷 접속 안 함)
+YOLO_OFFLINE=1 python3 -c "from ultralytics import settings; settings.update({'sync': False})"
 ```
 
-설치: `omx_cola_grasp/` 를 `~/turtlebot3_ws/src/` 에 두고 `colcon build --symlink-install`.
-로보티즈 `turtlebot3_manipulation`(humble) 소스에 [`patches/turtlebot3_manipulation_hardware_shutdown.patch`](omx_cola_grasp/patches/) 적용 필요.
+### 터미널 1 — 전체 시스템
+
+```bash
+# 켜기 전: 12V 배터리 ON -> OpenCR RESET 버튼 (안 하면 "Not connected manipulator")
+# 켜는 순간 팔이 대기 자세로 올라감 -> 팔 주변 비우기
+source /opt/ros/humble/setup.bash
+cd ~/turtlebot3_ws
+source install/setup.bash
+ros2 launch omx_cola_grasp system.launch.py    # RViz 없이: rviz:=false / 켜둔 채로 유지
+```
+
+### 터미널 2 — 집기 → 받침대에 놓기 → 전원 끄기 (터미널 1이 다 뜬 뒤)
+
+```bash
+source /opt/ros/humble/setup.bash
+cd ~/turtlebot3_ws
+source install/setup.bash
+
+# 1) 노드가 각각 1개씩인지 확인 (2개면 터미널 1 끄고 stop_all.sh 후 다시)
+ros2 node list | grep -E "^/cola_grasp$|^/move_group$"
+
+# 2) 측정 + 계산만 (팔은 관찰 자세로만 움직임)
+ros2 run omx_cola_grasp pick_place
+
+# 3) 실제 집기 -> 놓기 -> 준비 자세 -> 전원 끄기
+ros2 run omx_cola_grasp pick_place --execute --off
+#    캔 높이가 다르면: --can-height 0.135  (단위 m)
+
+# 작업 없이 끌 때: 준비 자세 -> 바로 토크 OFF
+ros2 run omx_cola_grasp arm_off
+```
+
+### 터미널 3 — 카메라 보정 (필요할 때만, 터미널 1이 뜬 뒤)
+
+```bash
+source /opt/ros/humble/setup.bash
+cd ~/turtlebot3_ws
+source install/setup.bash
+
+# 각도: ArUco ID 0 마커(omx_cola_grasp/markers/aruco_4x4_50_id0_60mm_A4.png)를 팔 앞 30~45cm에 고정, 마커가 보이는 자세에서
+ros2 run omx_cola_grasp handeye_calib --ros-args -p marker_size:=0.060 -p cyl_radius:=0.0
+
+# 위치: 마커를 약 30cm에 두고
+ros2 run omx_cola_grasp touch_calib measure
+ros2 run omx_cola_grasp arm_off
+# 손으로 손끝(두 손가락 끝 가운데)을 마커 중앙에 대고 잡은 채로
+ros2 run omx_cola_grasp touch_calib touch --save
+```
+
+### 종료
+1. 터미널 2에서 `ros2 run omx_cola_grasp arm_off` (`--off` 로 실행했으면 생략)
+2. 터미널 1에서 Ctrl+C
+3. 남은 프로세스가 있으면 `bash ~/turtlebot3_ws/src/omx_cola_grasp/tools/stop_all.sh`
+
+### 주의
+- `pick_place` 는 받침대를 **로봇 기준 오른쪽 약 50° 방향**에서 찾음. 다른 쪽에 두면 `--place-look j1 j2 j3 j4` 로 변경 (기본 `-0.9 -1.57 1.37 0.45`).
+- 보정 결과는 `launch/grasp.launch.py` 의 `cam_*` 기본값에 반영해야 적용됨.
+- 작업하지 않을 때는 항상 `arm_off` 로 토크를 꺼 둘 것 (2번 어깨 모터 과부하 경험 있음).
 
 ## 구성
 
