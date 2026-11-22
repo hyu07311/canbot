@@ -1,0 +1,14 @@
+{
+  "parent": "link5",
+  "child": "d435i_link",
+  "method": "TSAI",
+  "samples": 11,
+  "spread_mm": 6.21,
+  "spread_mm_robotis_default": 3.8,
+  "cam_x": 0.1079,
+  "cam_y": 0.0068,
+  "cam_z": 0.1008,
+  "cam_roll": 0.048,
+  "cam_pitch": 0.1248,
+  "cam_yaw": -0.0536
+}

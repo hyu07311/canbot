@@ -1,0 +1,82 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+    Help Height: 0
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Reference Frame: <Fixed Frame>
+      Cell Size: 0.1
+      Plane Cell Count: 20
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: true
+      Show Names: false
+      Marker Scale: 0.3
+    - Class: rviz_default_plugins/PointCloud2
+      Name: 3D 점구름 (뎁스)
+      Enabled: true
+      Topic:
+        Value: /camera/d435i/depth/color/points
+        Reliability Policy: Best Effort
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Depth: 5
+      Color Transformer: AxisColor
+      Axis: X
+      Style: Points
+      Size (Pixels): 2
+      Decay Time: 0
+    - Class: rviz_default_plugins/PointStamped
+      Name: 인식한 콜라 위치
+      Enabled: true
+      Topic:
+        Value: /cola/live_point
+      Color: 255; 0; 255
+      Radius: 0.02
+      History Length: 1
+    - Class: rviz_default_plugins/Image
+      Name: 컬러 + YOLO 인식
+      Enabled: true
+      Topic:
+        Value: /cola/debug_image
+        Reliability Policy: Best Effort
+      Normalize Range: true
+    - Class: rviz_default_plugins/Image
+      Name: 뎁스 (가까울수록 어두움)
+      Enabled: true
+      Topic:
+        Value: /camera/d435i/aligned_depth_to_color/image_raw
+        Reliability Policy: Best Effort
+      Normalize Range: false
+      Min Value: 0
+      Max Value: 1500
+  Enabled: true
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: d435i_link
+    Frame Rate: 30
+  Name: root
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Measure
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 1.2
+      Focal Point: {X: 0.4, Y: 0, Z: 0}
+      Pitch: 0.35
+      Yaw: 3.4
+      Name: Current View
+      Target Frame: <Fixed Frame>
+    Saved: ~
+Window Geometry:
+  Width: 1800
+  Height: 1000
+  Displays:
+    collapsed: true

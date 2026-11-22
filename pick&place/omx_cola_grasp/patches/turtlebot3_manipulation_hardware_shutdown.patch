@@ -1,0 +1,20 @@
+--- a/turtlebot3_manipulation_hardware/src/opencr.cpp
++++ b/turtlebot3_manipulation_hardware/src/opencr.cpp
+@@ -35,14 +35,9 @@
+ {
+   send_heartbeat(1);
+ 
+-  std::array<int32_t, 4> tick = {2048, 750, 3040, 2500};
+-  set_joints_variables(opencr_control_table.goal_position_joint_1.address, tick);
+-  dxl_sdk_wrapper_->write_byte(opencr_control_table.goal_position_write_joints.address, 1);
+-
+-  init_gripper();
+-
+-  sleep(3);
+-
++  // [local change 2026-11-22] 종료 시 팔을 움직이거나 붙잡고 있지 않고 바로 토크 끔.
++  // 원래: 접는 자세 {2048, 750, 3040, 2500}로 이동 + 3초 대기 후 토크 끔.
++  // 팔은 종료 전에 상위 프로그램이 '준비 자세'(토크 꺼도 그대로 기대는 접힌 자세)로 천천히 옮겨 둠.
+   joints_torque(opencr::OFF);
+   wheels_torque(opencr::OFF);
+ }

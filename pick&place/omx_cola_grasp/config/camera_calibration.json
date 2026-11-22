@@ -1,0 +1,17 @@
+{
+  "parent": "link5",
+  "child": "d435i_link",
+  "date": "2026-11-22",
+  "method": "ROBOTIS translation + hand-eye pitch (7.15 deg), residual from fingertip touch on ArUco ID0 absorbed into translation",
+  "cam_x": 0.053,
+  "cam_y": 0.012,
+  "cam_z": 0.046,
+  "cam_roll": 0.0,
+  "cam_pitch": 0.1248,
+  "cam_yaw": 0.0,
+  "touch_minus_robotis_cm": [
+    -1.7,
+    1.7,
+    -2.9
+  ]
+}
