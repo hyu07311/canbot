@@ -86,9 +86,10 @@ AMCL 초기화    주요 포인트 ArUco(ID 1·2)로      D435i + YOLO로 캔 �
 - [x] ArUco 인식 노드 · 쓰레기통 정렬 노드 (시뮬레이션 45/45 수렴) · 인쇄물
 - [x] 시나리오 상위 노드 · 팔 서비스 코드 (로직 검증)
 - [x] LDS-03 Orin USB 연결, `coin_d4_driver` 빌드, OpenCR bringup + 라이다 + slam_toolbox 조합 확인 (`/map` 생성)
-- [ ] 라파 유선 고정 IP(192.168.10.1) · Orin(192.168.10.2) Cyclone DDS 연동
+- [x] 라파 유선 고정 IP(192.168.10.1) · Orin(192.168.10.2) Cyclone DDS 연동 (라파 → Orin 토픽 수신 확인)
 - [x] `aruco_node.py` 라파용 수정 · 라파에 코드 배치 (`~/turtlebot/aruco`)
-- [ ] 라파에 `camera_ros` · OpenCV · scipy · cv_bridge 설치, Pi 카메라 캘리브레이션, 라파에서 ArUco 인식 실행
+- [x] 라파에 `camera_ros` · OpenCV · scipy · cv_bridge 설치
+- [ ] Pi 카메라 캘리브레이션, 라파에서 ArUco 인식 실행
 - [ ] 시연 장소 SLAM 맵핑 → 지도 저장 → Nav2 주행
 - [ ] 주요 포인트(ID 1·2)로 위치 보정, 캔 거치대(ID 3) 접근
 - [ ] 쓰레기통 정렬 · 투입 실기, 전체 시나리오 리허설

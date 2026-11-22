@@ -111,10 +111,13 @@ ros2 run camera_ros camera_node --ros-args -p width:=640 -p height:=480 \
 - 카메라 미인식 시 `/boot/firmware/config.txt` 에 `dtoverlay=imx219` 추가 후 재부팅.
 - 최신 터틀봇3는 Pi 카메라를 도커로 지원하는 변경이 있으니 e-Manual도 확인 (팀 가이드 5.7).
 
-### 5.2 패키지
+### 5.2 패키지 · 통신
 ```bash
-# 라파 (aruco_node)
-sudo apt install -y ros-humble-cv-bridge python3-scipy python3-opencv
+# 라파 (aruco_node) — 2026-11-22 설치 완료
+sudo apt install -y ros-humble-camera-ros ros-humble-cv-bridge ros-humble-image-transport-plugins python3-opencv python3-scipy
+sudo apt install -y ros-humble-rmw-cyclonedds-cpp
+# 라파 유선 고정 IP: /etc/netplan/60-ros-direct.yaml (eth0: 192.168.10.1/24, 게이트웨이 없음 → 인터넷은 Wi-Fi)
+# 라파 ~/.bashrc: ROS_DOMAIN_ID=30, RMW_IMPLEMENTATION=rmw_cyclonedds_cpp, CYCLONEDDS_URI=~/.ros/cyclonedds.xml (eth0 고정)
 # Orin (bin_aligner)
 sudo apt install -y ros-humble-tf2-geometry-msgs
 ```
