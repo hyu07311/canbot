@@ -114,6 +114,7 @@ ros2 launch turtlebot3_manipulation_moveit_config move_group.launch.py use_sim:=
 ~/slam_nav2/nav2.sh                                               # 미리 만든 지도 ~/slam_nav2/maps/map.yaml
 python3 turtlebot3_aruco/bin_aligner.py --ros-args -p advance:=0.12
 ros2 run omx_cola_grasp cola_detector --ros-args -p model_path:=/home/orin/yolo/yolo26n.engine -p "target_class:=cup,bottle" -p conf_threshold:=0.25
+# (위 bringup · MoveIt · cola_detector · grasp_node 를 한 번에: ros2 launch omx_cola_grasp system.launch.py mission:=true rviz:=false)
 ros2 run omx_cola_grasp grasp_node --ros-args -r /cola/target_point:=/grasp/target -p execute:=true
 python3 turtlebot3_mission/arm_server.py
 

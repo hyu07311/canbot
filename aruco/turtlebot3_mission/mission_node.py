@@ -8,7 +8,7 @@
   python3 mission_node.py go_bin align drop stow           # 원하는 단계만 (리허설용)
   python3 mission_node.py --list                           # 단계 목록
 
-웨이포인트: 11주차 waypoint_nav.py 와 같은 ~/waypoints.yaml 을 쓴다.
+웨이포인트: slam_nav2/scripts/waypoint_nav.py 가 저장하는 ~/slam_nav2/waypoints.yaml 을 쓴다.
   python3 ~/waypoint_nav.py record 로 3곳을 찍은 뒤, 파일에서 이름을 START / TRASH / BIN 으로 바꾸고
   yaw(도)를 도착 방향으로 고친다. BIN 의 yaw 는 '쓰레기통을 정면으로 바라보는 방향'.
 
@@ -33,7 +33,10 @@ from rclpy.qos import DurabilityPolicy, QoSProfile
 from rclpy.signals import SignalHandlerOptions
 from std_srvs.srv import Trigger
 
-WAYPOINTS = os.path.expanduser("~/waypoints.yaml")
+# slam_nav2 의 waypoint_nav.py 가 저장하는 곳. 예전 위치(~/waypoints.yaml)는 없을 때만 사용
+WAYPOINTS = os.path.expanduser("~/slam_nav2/waypoints.yaml")
+if not os.path.exists(WAYPOINTS) and os.path.exists(os.path.expanduser("~/waypoints.yaml")):
+    WAYPOINTS = os.path.expanduser("~/waypoints.yaml")
 STEPS = ["init", "go_trash", "look", "detect", "pick", "stow",
          "go_bin", "align", "drop", "stow", "go_start"]
 STEP_INFO = {

@@ -76,6 +76,12 @@ AMCL 초기화    주요 포인트 ArUco(ID 1·2)로      D435i + YOLO로 캔 �
 | [`aruco/turtlebot3_mission/`](aruco/turtlebot3_mission/README.md) | 시연 시나리오 상위 노드(`mission_node`), 팔 서비스(`arm_server`), OMX IK | 로직 검증, 실기 전 |
 | [`pi_to_orin/`](pi_to_orin/) | TurtleBot3 + OMX + Orin 통합 세팅 가이드 (PDF) | |
 
+## 오프라인 동작
+
+시연장에는 인터넷이 없다고 가정한다. 모든 노드는 로컬 모델·설정만 사용 (YOLO `YOLO_OFFLINE=1`).
+라즈베리파이는 RTC가 없어 재부팅 시 시간이 틀어지므로 **Orin(chrony)을 시간 서버**로 두고 라파가 유선으로 맞춘다
+([`aruco/pi_tools/time_sync`](aruco/pi_tools/time_sync)). 시간이 어긋나면 `/aruco/*` 좌표 변환(TF)이 실패한다.
+
 ## 진행 상황
 
 - [x] Jetson Orin Nano 환경 구축 (NVMe 부팅, ROS 2 Humble, MoveIt 2)

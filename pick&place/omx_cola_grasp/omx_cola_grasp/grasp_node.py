@@ -19,7 +19,7 @@ import tf2_ros
 from tf2_geometry_msgs import do_transform_point
 from geometry_msgs.msg import PointStamped
 from sensor_msgs.msg import JointState
-from std_msgs.msg import String
+from std_msgs.msg import Bool, String
 from control_msgs.action import GripperCommand
 from moveit_msgs.action import MoveGroup
 from moveit_msgs.msg import Constraints, JointConstraint, MoveItErrorCodes, RobotState
@@ -72,7 +72,8 @@ class ColaGraspNode(Node):
         p('collision_check', True)              # MoveIt /check_state_validity 로 충돌·한계 검사
         p('max_candidates', 30)                 # 충돌 시 시도할 pitch 후보 수
         p('execute', False)
-        p('status_topic', '/cola/grasp_status')   # 결과: success / planned / busy / fail:<이유>
+        p('status_topic', '/cola/grasp_status')
+        p('result_topic', '/grasp/result')           # arm_server 가 기다리는 완료 신호 (Bool). 빈 문자열이면 끔   # 결과: success / planned / busy / fail:<이유>
 
         self.geom = OmxGeometry()
         self.cb = ReentrantCallbackGroup()
@@ -85,6 +86,8 @@ class ColaGraspNode(Node):
         self.create_subscription(PointStamped, self.gp('target_topic'), self._on_target, 1,
                                  callback_group=self.cb)
         self.status_pub = self.create_publisher(String, self.gp('status_topic'), 10)
+        # 팀 미션 arm_server 연동: 실제 실행 결과를 참/거짓으로도 발행 (계산만 한 경우는 발행 안 함)
+        self.result_pub = self.create_publisher(Bool, self.gp('result_topic'), 10) if self.gp('result_topic') else None
         self.valid_cli = self.create_client(GetStateValidity, '/check_state_validity',
                                             callback_group=self.cb)
         self.move_cli = ActionClient(self, MoveGroup, '/move_action', callback_group=self.cb)
@@ -115,6 +118,8 @@ class ColaGraspNode(Node):
 
     def _status(self, text):
         self.status_pub.publish(String(data=text))
+        if self.result_pub is not None and text != 'busy' and text != 'planned':
+            self.result_pub.publish(Bool(data=text in ('success', 'placed')))
 
     # ------------------------------------------------------------------ main sequence
     def _run(self, msg: PointStamped):
