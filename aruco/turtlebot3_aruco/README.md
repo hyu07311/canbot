@@ -122,6 +122,12 @@ sudo apt install -y ros-humble-rmw-cyclonedds-cpp
 sudo apt install -y ros-humble-tf2-geometry-msgs
 ```
 
+### 5.2.1 라파 카메라 시작 스크립트 · 보정 파일 (2026-11-23)
+- [`../pi_tools/start_camera.sh`](../pi_tools/start_camera.sh) → 라파 `~/turtlebot/pi_tools/` : `-p sensor_mode:=1640:1232`(센서 **전체 화각**) + 640×480 RGB888 출력, `~/pi_camera.yaml` 자동 적용
+  - `sensor_mode` 를 안 주면 640×480 모드가 **센서 가운데만 잘라 써서 화각이 약 23°** 로 좁아진다 (전체 화각은 약 62°)
+- [`../pi_tools/pi_camera.yaml`](../pi_tools/pi_camera.yaml) → 라파 `~/pi_camera.yaml` : fx = fy = 525, 주점 (320, 240), k1 0.213, k2 −0.389
+  - 체커보드 내부 7×10, 25 mm. 손으로 든 사진만으로는 초점거리가 정해지지 않아(정면 위주 → 거리와 화각 구분 불가) **50 cm 정면 사진으로 fx 실측**(517~533) 후 고정, 왜곡만 49장으로 계산 (재투영 오차 1.7 px — 판에 고정한 보드로 다시 하면 개선 가능)
+
 ### 5.3 Pi 카메라 캘리브레이션 (필수)
 캘리브레이션 값(`camera_info`)이 없으면 `aruco_node`는 아무것도 발행하지 않는다.
 ```bash
