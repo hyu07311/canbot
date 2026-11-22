@@ -94,7 +94,7 @@ class Mission(Node):
         qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(PoseWithCovarianceStamped, "amcl_pose", self.on_pose, qos)
         self.create_subscription(PointStamped, "/cola/target_point", self.on_target, 10)
-        self.clients = {}
+        self.srv_clients = {}
         self.position = None
         self.last_target = 0.0
         self.goal_handle = None
@@ -116,9 +116,9 @@ class Mission(Node):
 
     def call(self, name):
         """Trigger 서비스 호출 → (성공 여부, 메시지)."""
-        if name not in self.clients:
-            self.clients[name] = self.create_client(Trigger, name)
-        cli = self.clients[name]
+        if name not in self.srv_clients:
+            self.srv_clients[name] = self.create_client(Trigger, name)
+        cli = self.srv_clients[name]
         if not cli.wait_for_service(timeout_sec=3.0):
             return False, f"{name} 서비스가 없음 (노드 실행 여부 확인)"
         fut = cli.call_async(Trigger.Request())
