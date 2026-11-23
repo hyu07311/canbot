@@ -6,7 +6,7 @@ AMCL 위치와 차이가 나면 /initialpose 로 AMCL 을 바로잡는다.
 
   python3 aruco_localizer.py                                   # 자동 보정 (멈춰 있을 때만)
   python3 aruco_localizer.py --ros-args -p markers_file:=~/slam_nav2/maps/이름_markers.yaml
-  ros2 service call /aruco_localizer/correct std_srvs/srv/Trigger   # 지금 바로 보정 (mission_node 가 경유지에서 호출)
+  ros2 service call /aruco_localizer/correct std_srvs/srv/Trigger   # 지금 바로 보정 (mission_node 가 마커 지점 도착 시 호출)
 
 보정 방법
   - 평면 마커(ID 1, 2, 3): 마커 위치 + 마커 방향으로 로봇 x, y, yaw 계산.

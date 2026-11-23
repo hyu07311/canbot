@@ -25,7 +25,7 @@ mission_node.py ─┬─ Nav2 navigate_to_pose ──────────�
 | 단계 | 내용 | 실패 시 |
 |---|---|---|
 | `init` | START 위치로 AMCL 초기화, Nav2 준비 확인 | 중단 |
-| `go_trash` | Nav2 → (경유지 P1/P2 들러 마커 위치 보정) → TRASH | 1회 재시도, AMCL로 도착 재확인 (0.4 m) |
+| `go_trash` | Nav2 → TRASH (`waypoints.yaml` 에 `via: [P1]` 을 넣으면 P1 에 들러 마커로 위치 보정 후 이동) | 1회 재시도, AMCL로 도착 재확인 (0.4 m) |
 | `approach` | `/stand_aligner/align` (거치대 마커 ID 3 정렬 + 직진 → 캔이 팔 앞 약 0.30 m) | TRASH 재이동 후 재시도 |
 | `look` | 팔 관측 자세 (D435i가 앞쪽 바닥을 봄) | 중단 |
 | `detect` | `/cola/target_point` 가 약 1초 연속으로 들어올 때까지 대기 | 제자리 +20° → −20° 돌아보며 재시도 |

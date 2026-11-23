@@ -9,8 +9,8 @@
   python3 mission_node.py --list                           # 단계 목록
 
 웨이포인트: ~/slam_nav2/waypoints.yaml (START / P1 / P2 / TRASH / BIN)
-  맵핑 때 marker_mapper.py 가 마커 위치로 자동 생성한다 (각 마커 정면, 마커를 바라보는 방향).
-  via: [P1, ...] 가 있는 지점은 그 경유지를 먼저 들러 aruco_localizer 로 위치를 보정한 뒤 이동한다.
+  맵핑 때 marker_mapper.py 가 마커 위치로 자동 생성한다 (발견 순서) (각 마커 정면, 마커를 바라보는 방향).
+  via: [P1, ...] 를 직접 넣은 지점은 그 경유지를 먼저 들러 aruco_localizer 로 위치를 보정한 뒤 이동한다.
   marker 가 있는 지점에 도착하면 /aruco_localizer/correct 로 위치를 보정한다 (없거나 실패해도 계속 진행).
   (직접 찍을 때는 waypoint_nav.py record 후 이름을 START / TRASH / BIN 으로 바꾸고 yaw(도)를 고친다)
 

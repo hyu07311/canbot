@@ -3,7 +3,8 @@
 slam_toolbox 가 지도를 그리는 동안 라파의 /aruco/* 를 받아 각 마커의 지도 좌표를 모은다.
 저장하면 두 파일이 생긴다.
   ~/slam_nav2/maps/<map_name>_markers.yaml   마커 지도 좌표 → Nav2 주행 중 aruco_localizer 가 위치 보정에 사용
-  ~/slam_nav2/waypoints.yaml                 START, P1, P2, TRASH(거치대 ID 3), BIN(쓰레기통 ID 0, 끝 지점)
+  ~/slam_nav2/waypoints.yaml                 START + 마커마다 하나 (P1, P2, TRASH=거치대 ID 3, BIN=쓰레기통 ID 0), 발견 순서
+  aruco_explore.py 와 함께 쓰면 각 마커(= 맵의 끝) 앞에 정렬해 멈춘 위치의 값이 기록된다.
 
   python3 marker_mapper.py                                  # 반드시 '출발점'에서 켠다 (켤 때 위치 = START)
   ros2 service call /marker_mapper/set_start std_srvs/srv/Trigger   # 지금 위치를 START 로 다시 지정
@@ -13,8 +14,8 @@ slam_toolbox 가 지도를 그리는 동안 라파의 /aruco/* 를 받아 각 �
 정확도를 위해 지키는 것
   - 로봇이 거의 멈춰 있을 때(|v|<0.05 m/s, |w|<0.15 rad/s)만 기록한다 → 마커 앞에서 2~3초 멈출 것
   - 마커와 0.2~1.5 m, 정면에서 45° 이내일 때만 기록한다
-  - SLAM 은 루프 클로저 때 지도가 조금씩 움직이므로, 마커마다 '가장 최근 방문'의 측정값만 쓴다
-    → 맵핑을 다 마친 뒤 마지막에 각 마커 앞에 한 번 더 멈췄다가 저장하면 가장 정확하다
+  - 마커마다 '가장 가까이에서 본 방문'(정렬해서 멈춘 때)의 측정값을 쓰고, 비슷하게 가까운 방문이 여럿이면
+    가장 최근 것을 쓴다 (SLAM 루프 클로저로 지도가 보정된 뒤의 값)
 """
 import math
 import os
@@ -45,7 +46,7 @@ MARKERS = {
     1: dict(name="wall_1", wp="P1", dist=0.60),
     2: dict(name="wall_2", wp="P2", dist=0.60),
     3: dict(name="stand", wp="TRASH", dist=0.55),                     # 캔 거치대
-    0: dict(name="bin", wp="BIN", dist=0.55, radius=0.095),           # 원형 쓰레기통 = 끝 지점
+    0: dict(name="bin", wp="BIN", dist=0.55, radius=0.095),           # 원형 쓰레기통
 }
 
 
@@ -136,7 +137,7 @@ class MarkerMapper(Node):
         if view > self.max_view_angle:
             return
         now = time.monotonic()
-        pose = (float(pm.pose.position.x), float(pm.pose.position.y), float(math.atan2(nmy, nmx)))
+        pose = (float(pm.pose.position.x), float(pm.pose.position.y), float(math.atan2(nmy, nmx)), dist)
         with self.lock:
             v = self.visits[i]
             if not v or now - v[-1][-1][0] > self.visit_gap:
@@ -154,14 +155,16 @@ class MarkerMapper(Node):
 
     # ---------------------------------------------------------------- 계산 · 저장
     def estimate(self, i):
-        """가장 최근의 '충분히 측정된' 방문의 중앙값."""
+        """충분히 측정된 방문 중 가장 가까이에서 본 방문(비슷하면 최근 것)의 중앙값."""
         with self.lock:
-            visits = [list(v) for v in self.visits[i]]
-        for v in reversed(visits):
-            if len(v) >= self.min_samples:
-                med, spread = median_pose([p for _, p in v])
-                return med, spread, len(v)
-        return None
+            visits = [list(v) for v in self.visits[i] if len(v) >= self.min_samples]
+        if not visits:
+            return None
+        dists = [sorted(p[3] for _, p in v)[len(v) // 2] for v in visits]
+        best = max(k for k, d in enumerate(dists) if d <= min(dists) + 0.15)
+        v = visits[best]
+        med, spread = median_pose([p[:3] for _, p in v])
+        return med, spread, len(v)
 
     def status(self):
         lines = []
@@ -185,9 +188,6 @@ class MarkerMapper(Node):
         order = sorted((i for i in MARKERS if self.estimate(i)), key=lambda i: self.first_seen[i])
         if not order:
             return False, "기록된 마커가 없어 저장하지 않았습니다 (기존 파일 유지)"
-        if 0 in order:                                # 쓰레기통(ID 0)은 항상 끝 지점
-            order.remove(0)
-            order.append(0)
         for i in order:
             c = MARKERS[i]
             (x, y, yaw), (sd, ysd), n = self.estimate(i)
@@ -201,17 +201,6 @@ class MarkerMapper(Node):
             wx, wy, wyaw = approach_point(x, y, yaw, dist)
             waypoints.append(dict(name=c["wp"], x=round(wx, 3), y=round(wy, 3),
                                   yaw=round(math.degrees(wyaw), 1), marker=i))
-        # 경유지(via): 맵핑 때 TRASH/BIN 보다 먼저 지나간 주요 포인트(P1/P2)를 그 앞에 들르도록
-        prev = None
-        for main in (3, 0):
-            if main not in order:
-                continue
-            via = [MARKERS[j]["wp"] for j in order if j in (1, 2)
-                   and self.first_seen[j] < self.first_seen[main]
-                   and (prev is None or self.first_seen[j] > self.first_seen[prev])]
-            if via:
-                next(w for w in waypoints if w["name"] == MARKERS[main]["wp"])["via"] = via
-            prev = main
 
         os.makedirs(os.path.join(SLAM_DIR, "maps"), exist_ok=True)
         mfile = os.path.join(SLAM_DIR, "maps", f"{self.map_name}_markers.yaml")
