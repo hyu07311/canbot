@@ -20,7 +20,7 @@ TurtleBot3 Waffle Pi + OpenMANIPULATOR-X(RM-X52-TNM) 쓰레기 수거 시연에�
 
 [라파4]                                          [Orin Nano]
  camera_ros: Pi 카메라                            OpenCR(USB): 바퀴 · 팔 (turtlebot3_manipulation, /odom, /cmd_vel)
-   └▶ aruco_node.py ─── /aruco/* ──────────────▶  bin_aligner.py ── /cmd_vel ──▶ 바퀴
+   └▶ aruco_node.py ─── /aruco/* ──────────────▶  bin_aligner.py / stand_aligner.py ── /cmd_vel ──▶ 바퀴
                                                   LDS-03(USB): SLAM · Nav2
                                                   D435i(팔 손목) + YOLO, MoveIt, 시나리오
 ```
@@ -40,6 +40,7 @@ TurtleBot3 Waffle Pi + OpenMANIPULATOR-X(RM-X52-TNM) 쓰레기 수거 시연에�
 .
 ├── aruco_node.py        # 마커 인식 (라파, Pi 카메라 영상 직접 구독 USE_COMPRESSED=False)
 ├── bin_aligner.py       # 쓰레기통 앞 미세 정렬 (Orin, /cmd_vel)
+├── stand_aligner.py     # 캔 거치대(ID 3) 앞 정렬 (Orin, bin_aligner 알고리즘 재사용)
 ├── make_markers.py      # 인쇄용 마커 PDF 생성
 └── markers/
     ├── aruco_markers_60mm.pdf   # ID 0 (쓰레기통)       ← 인쇄
@@ -170,7 +171,16 @@ ros2 topic echo /aruco/wall_1_pose     # 30 cm 앞에 두면 position.z ≈ 0.30
 # 쓰레기통 정렬 (Nav2 도착 후)
 python3 bin_aligner.py --ros-args -p advance:=0.12   # 직진 거리는 팔 마운트에 맞게
 ros2 service call /bin_aligner/align std_srvs/srv/Trigger
+
+# 캔 거치대 정렬 (Nav2 로 거치대 지점 도착 후) — 캔이 link1 앞 약 0.30 m 에 오도록 자동 직진
+python3 stand_aligner.py --ros-args -p can_offset:=0.05   # 마커 면 ~ 캔 중심 거리 (거치대에서 실측)
+ros2 service call /stand_aligner/align std_srvs/srv/Trigger
 ```
+
+`stand_aligner` 파라미터 (기본값): `standoff` 0.25 m (마커 정면 정렬 거리), `can_offset` 0.05 m,
+`target_reach` 0.30 m (pick&place 실측 성공 범위 0.29~0.33 m), `link1_x` -0.092 m, `advance` -1 (= 자동 계산
+`standoff - (link1_x + target_reach - can_offset)`), `total_timeout` 70 s, `max_retries` 5.
+시뮬레이션(실제 제어 코드 + 차동구동 모델): Nav2 도착 오차 ±5 cm → 39/40, ±10 cm → 36/40 이 집기 범위 안. 실기 테스트 전.
 Orin에서 압축 영상을 받아 인식하는 방식(`USE_COMPRESSED = True`)도 코드에 남아 있지만, 현재 구성은 라파에서 인식한다.
 
 ---

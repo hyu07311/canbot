@@ -5,7 +5,7 @@
 ## 이 폴더에서 하는 일
 
 - **라즈베리파이**: Pi 카메라 영상으로 ArUco 마커를 인식해 `/aruco/*` 발행 (라파의 역할은 이것만)
-- **Orin**: 인식 결과로 쓰레기통 앞 정렬(`bin_aligner`), 시연 시나리오 진행(`mission_node`), 팔 서비스(`arm_server`)
+- **Orin**: 인식 결과로 쓰레기통 앞 정렬(`bin_aligner`), 캔 거치대 앞 정렬(`stand_aligner`), 시연 시나리오 진행(`mission_node`), 팔 서비스(`arm_server`)
 
 | 마커 ID | 위치 | 크기 | 용도 |
 |---|---|---|---|
@@ -19,8 +19,8 @@
 
 | 폴더 | 내용 | 상태 |
 |---|---|---|
-| [`turtlebot3_aruco`](turtlebot3_aruco/README.md) | 마커 인식 노드(원통 곡면 보정, 라파에서 실행), 쓰레기통 정렬 노드(+직진, Orin), 인쇄물 | 코드 작성 · 시뮬레이션 검증, 실기 테스트 전 |
-| [`turtlebot3_mission`](turtlebot3_mission/README.md) | `mission_node` (11단계 · 재시도 · 안전 정지), `arm_server` (MoveIt · 그리퍼 · grasp_node 연동), OMX IK | 코드 작성 · 로직 검증, 실기 테스트 전 |
+| [`turtlebot3_aruco`](turtlebot3_aruco/README.md) | 마커 인식 노드(원통 곡면 보정, 라파에서 실행), 쓰레기통 · 캔 거치대 정렬 노드(+직진, Orin), 인쇄물 | 코드 작성 · 시뮬레이션 검증, 실기 테스트 전 |
+| [`turtlebot3_mission`](turtlebot3_mission/README.md) | `mission_node` (12단계 · 재시도 · 안전 정지), `arm_server` (MoveIt · 그리퍼 · grasp_node 연동), OMX IK | 코드 작성 · 로직 검증, 실기 테스트 전 |
 
 ## 진행 상황
 
@@ -30,7 +30,9 @@
 - [x] 라파 ↔ Orin 유선 연동 (192.168.10.1 ↔ 192.168.10.2, Cyclone DDS)
 - [x] Pi 카메라 캘리브레이션 · 라파에서 마커 인식 확인 (`pi_tools/start_camera.sh` → `pi_tools/start_aruco.sh`)
 - [x] `aruco_node.py` 라파용으로 수정 (raw 영상 직접 인식, ID 3 = 캔 거치대 `/aruco/stand_pose`)
+- [x] 캔 거치대(ID 3) 정렬 노드 `stand_aligner` + `mission_node` 'approach' 단계 (시뮬레이션 ±5 cm 39/40, ±10 cm 36/40)
 - [ ] 주요 포인트(ID 1·2)로 위치 보정
+- [ ] 캔 거치대 정렬 실기 테스트 (`can_offset` 실측)
 - [ ] 쓰레기통 정렬 실기 테스트 · 놓기
 - [ ] 집기는 [`pick&place`](../pick%26place/README.md) 결과(그리퍼 방향·도착 확인·카메라 보정)에 맞춰 `arm_server` 연동
 - [ ] 복도 리허설
