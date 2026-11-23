@@ -164,6 +164,24 @@ class Proc:
     def alive(self):
         return self.p.poll() is None
 
+    KNOWN_ERRORS = {
+        "Not connected manipulator": "팔 모터가 안 잡힘 → 배터리 스위치 켜고 OpenCR RESET 누른 뒤 다시 w",
+        "Not connected wheel": "바퀴 모터가 안 잡힘 → 배터리 스위치 켜고 OpenCR RESET 누른 뒤 다시 w",
+        "Failed to open port": "OpenCR 포트 열기 실패 → OpenCR USB 연결 확인",
+    }
+
+    def known_error(self):
+        """로그에서 원인이 뻔한 오류를 찾으면 사람이 읽을 안내문을 돌려준다."""
+        try:
+            with open(self.out.name, encoding="utf8", errors="replace") as f:
+                text = f.read()
+        except OSError:
+            return None
+        for pat, hint in self.KNOWN_ERRORS.items():
+            if pat in text:
+                return f"{self.name}: {hint}"
+        return None
+
     def stop(self, timeout=15.0):
         if self.alive():
             for sig, t in ((signal.SIGINT, timeout), (signal.SIGTERM, 5.0), (signal.SIGKILL, 2.0)):
@@ -237,6 +255,10 @@ class Headless:
             while time.monotonic() < end:
                 if self.watch.wait(name, 0.3, t0):
                     return True
+                for p in self.procs:
+                    hint = p.known_error()
+                    if hint:
+                        raise RuntimeError(hint)
                 if any(k in ("q", "x") for k in self.kb.read(0)):
                     raise KeyboardInterrupt
                 if any(not p.alive() for p in self.procs):
@@ -284,7 +306,7 @@ class Headless:
         for p in reversed(self.procs):
             p.stop(timeout=25 if p.name == "bringup" else 15)
         self.procs = []
-        good, out = ssh_pi("pkill -f turtlebot3_aruco/aruco_node.py; pkill -f camera_ros/camera_node; true")
+        good, out = ssh_pi("pkill -f '[a]ruco_node.py'; pkill -f '[c]amera_ros/camera_node'; true")
         log(f"  라파 카메라 · ArUco 종료 {'완료' if good else '실패: ' + out}")
         self.led.after = "idle"
         self.led.set("done" if ok else "error", hold=10)
