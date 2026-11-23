@@ -98,7 +98,8 @@ AMCL 초기화    주요 포인트 ArUco(ID 1·2)로      D435i + YOLO로 캔 �
 - [x] Pi 카메라 전체 화각 모드 · 캘리브레이션 (fx 525, `aruco/pi_tools`)
 - [x] 라파에서 ArUco 인식 실행 → Orin에서 `/aruco/*` 수신 (ID 0, 약 25 Hz, 약 50 cm에서 52.9 cm · 흔들림 ±0.5 mm)
 - [ ] 줄자로 정확한 거리 비교 (쓰레기통에 감은 ID 0, 평면 ID 1~3)
-- [ ] 시연 장소 SLAM 맵핑 → 지도 저장 → Nav2 주행
+- [ ] 시연 장소 SLAM 맵핑(`slam_aruco.sh`) → 지도 저장(`save_all.sh`) → Nav2 주행(`nav2_aruco.sh`)
 - [x] 캔 거치대(ID 3) 정렬 노드 `stand_aligner` · 시나리오 'approach' 단계 (시뮬레이션 검증, 실기 전)
-- [ ] 주요 포인트(ID 1·2)로 위치 보정, 캔 거치대 정렬 실기
+- [x] ArUco 위치 보정 코드 (맵핑 중 마커 기록 → `waypoints.yaml` 자동 생성, 주행 중 AMCL 보정)
+- [ ] 주요 포인트(ID 1·2) 위치 보정 · 캔 거치대 정렬 실기
 - [ ] 쓰레기통 정렬 · 투입 실기, 전체 시나리오 리허설

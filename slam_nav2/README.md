@@ -13,6 +13,9 @@ PC에서 TurtleBot3(waffle_pi, LDS-03)로 검증한 SLAM·Nav2·웨이포인트 
 | `env.sh` | ROS 환경, `ROS_DOMAIN_ID=30`, `TURTLEBOT3_MODEL`, `LDS_MODEL` (로봇이 바뀌면 여기만 수정) |
 | `install_deps.sh` | slam_toolbox, Nav2, teleop 등 apt 설치 (처음 1회) |
 | `slam.sh` | `scan_fix.py` + slam_toolbox 동시 실행 (맵핑) |
+| `slam_aruco.sh [이름]` | `slam.sh` + ArUco 마커 기록(`marker_mapper`) — **시연 장소 맵핑은 이것으로** |
+| `save_all.sh [이름]` | 지도 + 마커 지도 좌표(`maps/<이름>_markers.yaml`) + `waypoints.yaml` 한 번에 저장 |
+| `nav2_aruco.sh [지도.yaml]` | Nav2 + ArUco 위치 보정(`aruco_localizer`) |
 | `save_map.sh [이름]` | 지도를 `maps/<이름>.yaml`로 저장 (기본 `map`) |
 | `nav2.sh [지도.yaml]` | Nav2 실행 (기본 `maps/map.yaml`) |
 | `lidar.sh` | LDS-03 라이다 실행 (Orin USB, `config/lidar_lds03.yaml`) |
@@ -59,7 +62,43 @@ echo 'source ~/slam_nav2/env.sh' >> ~/.bashrc
 
 그 뒤 `slam.sh`를 Ctrl+C로 끈다.
 
+## 1-1. ArUco 마커와 함께 맵핑 (시연 장소)
+
+거치대(ID 3)와 마커(ID 0 쓰레기통, ID 1·2 주요 포인트)를 **모두 붙인 상태**로 맵핑한다.
+지도를 그리면서 마커 위치도 지도 좌표로 기록하고, 저장할 때 웨이포인트를 자동으로 만든다.
+
+| 웨이포인트 | 마커 | 위치 |
+|---|---|---|
+| `START` | - | `slam_aruco.sh` 를 켠 자리 (출발점에서 켤 것) |
+| `P1`, `P2` | ID 1, 2 | 마커 정면 0.60 m, 마커를 바라봄 — 지나가며 위치 보정 |
+| `TRASH` | ID 3 거치대 | 마커 정면 0.55 m (`stand_aligner` 가 마무리 정렬) |
+| `BIN` | ID 0 쓰레기통 | 통 표면 정면 0.55 m — **항상 끝 지점** |
+
+| 터미널 | 명령 |
+|---|---|
+| 라파 | `~/turtlebot/pi_tools/start_camera.sh` → `~/turtlebot/pi_tools/start_aruco.sh` |
+| 1 | `ros2 launch turtlebot3_manipulation_bringup base.launch.py` |
+| 1' | `~/slam_nav2/lidar.sh` |
+| 2 | **출발점에 로봇을 두고** `~/slam_nav2/slam_aruco.sh` |
+| 3 | `rviz2 -d ~/slam_nav2/rviz/slam.rviz` (주황 화살표 = 기록된 마커) |
+| 4 | `ros2 run turtlebot3_teleop teleop_keyboard` 로 천천히 주행 |
+| 4 | 기록 확인 `ros2 service call /marker_mapper/status std_srvs/srv/Trigger` |
+| 4 | 다 됐으면 `~/slam_nav2/save_all.sh` → `maps/map.yaml/.pgm`, `maps/map_markers.yaml`, `waypoints.yaml` |
+
+맵핑 요령
+- **시연 때 갈 순서대로** 지나간다 (출발 → P1/P2 → 거치대 → … → 쓰레기통). 마커를 처음 본 순서로 경유지(`via`)가 정해진다.
+- 각 마커 정면 0.3~1 m 에서 **2~3초 멈춘다**. 움직이는 동안은 기록하지 않는다 (터미널 2에 `[기록] ID n` 이 뜸).
+- 지도를 다 그린 뒤 **마지막에 각 마커 앞에 한 번 더 멈췄다가** 저장한다 (루프 클로저로 지도가 보정된 뒤의 값이 가장 정확, 마커마다 최근 방문 값을 씀).
+- 출발점이 켠 자리와 다르면 출발점에서 `ros2 service call /marker_mapper/set_start std_srvs/srv/Trigger`.
+- `slam_aruco.sh` 를 Ctrl+C 로 꺼도 마커·웨이포인트는 자동 저장된다 (지도는 `save_all.sh` 또는 `save_map.sh` 로 따로). 기존 파일은 `.bak` 로 백업.
+- 저장된 `waypoints.yaml` 의 위치·방향은 직접 고쳐도 된다 (`via: [P1]` = TRASH 가기 전에 P1 을 들름).
+
 ## 2. 자율주행 (Nav2)
+
+ArUco 위치 보정까지 쓰려면 터미널 2 를 `~/slam_nav2/nav2_aruco.sh` 로 실행한다 (Nav2 + `aruco_localizer`).
+로봇이 멈춰 있을 때 마커가 보이면 AMCL 위치와 비교해 3 cm / 2° 넘게 다르면 `/initialpose` 로 바로잡는다.
+`mission_node` 는 경유지·마커 지점에 도착할 때마다 `/aruco_localizer/correct` 로 보정한다.
+
 
 | 터미널 | 명령 |
 |---|---|

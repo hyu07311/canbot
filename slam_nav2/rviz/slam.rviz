@@ -36,6 +36,17 @@ Visualization Manager:
       Enabled: true
       Name: TF
       Show Names: false
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: ArUco markers
+      Namespaces: {}
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /marker_map
+      Value: true
   Enabled: true
   Global Options:
     Background Color: 48; 48; 48

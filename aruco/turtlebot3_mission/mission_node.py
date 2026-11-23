@@ -8,9 +8,11 @@
   python3 mission_node.py go_bin align drop stow           # 원하는 단계만 (리허설용)
   python3 mission_node.py --list                           # 단계 목록
 
-웨이포인트: slam_nav2/scripts/waypoint_nav.py 가 저장하는 ~/slam_nav2/waypoints.yaml 을 쓴다.
-  python3 ~/waypoint_nav.py record 로 3곳을 찍은 뒤, 파일에서 이름을 START / TRASH / BIN 으로 바꾸고
-  yaw(도)를 도착 방향으로 고친다. BIN 의 yaw 는 '쓰레기통을 정면으로 바라보는 방향'.
+웨이포인트: ~/slam_nav2/waypoints.yaml (START / P1 / P2 / TRASH / BIN)
+  맵핑 때 marker_mapper.py 가 마커 위치로 자동 생성한다 (각 마커 정면, 마커를 바라보는 방향).
+  via: [P1, ...] 가 있는 지점은 그 경유지를 먼저 들러 aruco_localizer 로 위치를 보정한 뒤 이동한다.
+  marker 가 있는 지점에 도착하면 /aruco_localizer/correct 로 위치를 보정한다 (없거나 실패해도 계속 진행).
+  (직접 찍을 때는 waypoint_nav.py record 후 이름을 START / TRASH / BIN 으로 바꾸고 yaw(도)를 고친다)
 
 필요한 노드 (모두 Orin, 라파에서는 bringup · 카메라)
   Nav2 · AMCL, aruco_node.py, bin_aligner.py, arm_server.py, grasp_node(+ 입력 remap), cola_detector
@@ -60,7 +62,8 @@ DETECT_TURNS = [0.35, -0.70, 0.35]   # 못 찾으면 이만큼(rad) 차례로 �
 PICK_RETRIES = 1
 ALIGN_RETRIES = 1
 SERVICE_TIMEOUT = {"/arm/look": 40, "/arm/stow": 40, "/grasp/pick": 60,
-                   "/stand_aligner/align": 80, "/bin_aligner/align": 50, "/drop/place": 90}
+                   "/stand_aligner/align": 80, "/bin_aligner/align": 50, "/drop/place": 90,
+                   "/aruco_localizer/correct": 8}
 
 
 def spin_until(node, future, timeout=None):
@@ -143,6 +146,30 @@ class Mission(Node):
             spin_for(self, 0.3)
 
     def go(self, name):
+        """경유지(via)를 들러 마커로 위치 보정 → 목적지 이동 → 목적지 마커로 보정."""
+        for v in self.points[name].get("via") or []:
+            if v not in self.points:
+                self.log(f"  경유지 {v} 가 waypoints.yaml 에 없어 건너뜀")
+                continue
+            self.log(f"  경유지 {v} (위치 보정)")
+            ok, msg = self.nav_to(v)
+            if ok:
+                self.localize(v)
+            else:
+                self.log(f"  경유지 실패, 목적지로 바로 이동: {msg}")
+        ok, msg = self.nav_to(name)
+        if ok:
+            self.localize(name)
+        return ok, msg
+
+    def localize(self, name):
+        if self.points[name].get("marker") is None:
+            return
+        spin_for(self, 0.5)                    # 완전히 멈춘 뒤 마커 측정
+        ok, msg = self.call("/aruco_localizer/correct")
+        self.log(f"  마커 위치 보정 {'완료' if ok else '안 함'}: {msg}")
+
+    def nav_to(self, name):
         p = self.points[name]
         for attempt in range(NAV_RETRIES + 1):
             if attempt:
@@ -238,7 +265,7 @@ class Mission(Node):
         for attempt in range(ALIGN_RETRIES + 1):
             if attempt:
                 self.log(f"  {point} 지점으로 다시 이동 후 재정렬합니다.")
-                ok, msg = self.go(point)
+                ok, msg = self.nav_to(point)     # 경유지는 다시 들르지 않음
                 if not ok:
                     return False, msg
             ok, msg = self.call(service)

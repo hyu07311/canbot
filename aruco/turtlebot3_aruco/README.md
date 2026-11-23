@@ -41,6 +41,9 @@ TurtleBot3 Waffle Pi + OpenMANIPULATOR-X(RM-X52-TNM) 쓰레기 수거 시연에�
 ├── aruco_node.py        # 마커 인식 (라파, Pi 카메라 영상 직접 구독 USE_COMPRESSED=False)
 ├── bin_aligner.py       # 쓰레기통 앞 미세 정렬 (Orin, /cmd_vel)
 ├── stand_aligner.py     # 캔 거치대(ID 3) 앞 정렬 (Orin, bin_aligner 알고리즘 재사용)
+├── marker_mapper.py     # SLAM 맵핑 중 마커 지도 좌표 기록 + waypoints.yaml 자동 생성 (Orin)
+├── aruco_localizer.py   # Nav2 주행 중 마커로 AMCL 위치 보정 (/initialpose, Orin)
+├── marker_geom.py       # 위 두 노드의 좌표 계산 (순수 함수)
 ├── make_markers.py      # 인쇄용 마커 PDF 생성
 └── markers/
     ├── aruco_markers_60mm.pdf   # ID 0 (쓰레기통)       ← 인쇄
@@ -176,6 +179,18 @@ ros2 service call /bin_aligner/align std_srvs/srv/Trigger
 python3 stand_aligner.py --ros-args -p can_offset:=0.05   # 마커 면 ~ 캔 중심 거리 (거치대에서 실측)
 ros2 service call /stand_aligner/align std_srvs/srv/Trigger
 ```
+
+마커로 위치 보정 (맵핑 → 주행) — 실행 방법은 [slam_nav2 README 1-1](../../slam_nav2/README.md) 참고
+```bash
+~/slam_nav2/slam_aruco.sh        # 맵핑 + marker_mapper (출발점에서 실행)
+~/slam_nav2/save_all.sh          # 지도 + maps/map_markers.yaml + waypoints.yaml
+~/slam_nav2/nav2_aruco.sh        # Nav2 + aruco_localizer
+ros2 service call /aruco_localizer/correct std_srvs/srv/Trigger   # 지금 바로 보정
+```
+`aruco_localizer`: 평면 마커(ID 1·2·3)는 x, y, yaw 모두 계산하고, yaw 는 AMCL 과 반반 섞는다(`yaw_weight` 0.5).
+원통 쓰레기통(ID 0)은 중심축 위치만 써서 x, y 만 보정. 멈춰 있을 때 1초간 8프레임 이상, 흔들림 2 cm·3° 이하일 때만,
+차이 3 cm/2° 이상 1 m/30° 이하일 때 보정. 가짜 TF·마커(잡음 2 mm, 1°)로 확인: 마커 지도 좌표 오차 0.3 cm 이내,
+보정 결과가 손 계산과 1 cm 이내.
 
 `stand_aligner` 파라미터 (기본값): `standoff` 0.25 m (마커 정면 정렬 거리), `can_offset` 0.05 m,
 `target_reach` 0.30 m (pick&place 실측 성공 범위 0.29~0.33 m), `link1_x` -0.092 m, `advance` -1 (= 자동 계산
