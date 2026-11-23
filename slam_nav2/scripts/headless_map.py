@@ -3,14 +3,15 @@
 
 Orin 에 꽂힌 USB 키보드를 직접 읽는다 (터미널 · 로그인 불필요).
 
-  w : (대기 중) 전체 시작 → 라파 카메라 · ArUco, 바퀴 · 팔 bringup, 라이다, SLAM, 마커 기록,
+  w : (대기 중) 전체 시작 → 라파 카메라 · ArUco, 바퀴 · 팔 bringup, 라이다, SLAM, Nav2, 마커 기록,
       팔 기본 자세, 자율 탐색까지 차례로 켜고 바로 탐색 시작
       (탐색 중 일시정지 상태) 다시 출발
   s : 일시정지 (로봇 정지)
   q : 지금 끝내고 저장 → 전부 정상 종료 (팔은 접힌 자세로 옮긴 뒤 토크 꺼짐)
   x : 비상 중단 — 저장 없이 즉시 정지 후 전부 종료
 
-마커 4개(맵의 끝)에 모두 도달하면 자동으로 저장하고 전부 종료한 뒤 다시 대기한다.
+지도에서 더 갈 곳(아는 곳과 모르는 곳의 경계)이 없으면 = 맵핑 완료 → 자동 저장 → 전부 종료 → 다시 대기.
+ArUco 마커는 '맵의 끝' 표시 (그 앞까지 가서 위치를 기록하고, 그 뒤쪽은 탐색하지 않음).
 결과: ~/slam_nav2/maps/map.yaml/.pgm, maps/map_markers.yaml, waypoints.yaml (이전 것은 .bak)
 로그: ~/slam_nav2/logs/<날짜_시각>/ (headless.log = 진행 상황)
 
@@ -243,27 +244,30 @@ class Headless:
                     raise RuntimeError(f"{', '.join(dead)} 이(가) 종료됨 (로그 확인)")
             raise RuntimeError(f"/{name} 이(가) {timeout:.0f}초 안에 안 나옴")
 
-        log("1/6 라파: Pi 카메라 + ArUco 인식")
+        log("1/7 라파: Pi 카메라 + ArUco 인식")
         ok, out = ssh_pi("~/turtlebot/pi_tools/start_camera.sh && sleep 4 && ~/turtlebot/pi_tools/start_aruco.sh", 40)
         log(f"  {out}")
         if not ok:
             raise RuntimeError("라파 접속/실행 실패 (유선 연결 · 라파 전원 확인)")
-        log("2/6 바퀴 · 팔 bringup (OpenCR)")
+        log("2/7 바퀴 · 팔 bringup (OpenCR)")
         self.procs.append(Proc("bringup", ["bash", "-c", f"source {SLAM_DIR}/env.sh && exec ros2 launch "
                                            "turtlebot3_manipulation_bringup base.launch.py"]))
         step_wait("odom", 40)
-        log("3/6 라이다 (LDS-03)")
+        log("3/7 라이다 (LDS-03)")
         self.procs.append(Proc("lidar", [f"{SLAM_DIR}/lidar.sh"]))
         step_wait("scan", 30)
-        log("4/6 SLAM (slam_toolbox)")
+        log("4/7 SLAM (slam_toolbox)")
         self.procs.append(Proc("slam", [f"{SLAM_DIR}/slam.sh"]))
         step_wait("map", 40)
-        log("5/6 마커 기록 (marker_mapper, 지금 위치 = START)")
+        log("5/7 Nav2 (맵핑용, 느린 속도)")
+        self.procs.append(Proc("nav2", [f"{SLAM_DIR}/nav2_slam.sh"]))
+        time.sleep(8)
+        log("6/7 마커 기록 (marker_mapper, 지금 위치 = START)")
         self.procs.append(Proc("marker_mapper", ["bash", "-c", f"source {SLAM_DIR}/env.sh && exec python3 "
                                                  f"marker_mapper.py --ros-args -p map_name:={MAP_NAME}"],
                                cwd=ARUCO_DIR))
         time.sleep(3)
-        log("6/6 팔 기본 자세 → 자율 탐색 시작")
+        log("7/7 팔 기본 자세 → 자율 탐색 시작")
         self.explorer = Proc("aruco_explore", ["bash", "-c", f"source {SLAM_DIR}/env.sh && exec python3 "
                                                f"aruco_explore.py --ros-args -p map_name:={MAP_NAME}"],
                              cwd=ARUCO_DIR)
@@ -278,7 +282,7 @@ class Headless:
             self.explorer.stop(timeout=60)
             self.explorer = None
         for p in reversed(self.procs):
-            p.stop(timeout=25 if p.name == "bringup" else 10)
+            p.stop(timeout=25 if p.name == "bringup" else 15)
         self.procs = []
         good, out = ssh_pi("pkill -f turtlebot3_aruco/aruco_node.py; pkill -f camera_ros/camera_node; true")
         log(f"  라파 카메라 · ArUco 종료 {'완료' if good else '실패: ' + out}")

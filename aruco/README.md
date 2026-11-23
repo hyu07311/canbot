@@ -32,7 +32,7 @@
 - [x] `aruco_node.py` 라파용으로 수정 (raw 영상 직접 인식, ID 3 = 캔 거치대 `/aruco/stand_pose`)
 - [x] 캔 거치대(ID 3) 정렬 노드 `stand_aligner` + `mission_node` 'approach' 단계 (시뮬레이션 ±5 cm 39/40, ±10 cm 36/40)
 - [x] 마커로 위치 보정 코드: 맵핑 중 마커 지도 좌표 기록 · 웨이포인트 자동 생성(`marker_mapper`), 주행 중 AMCL 보정(`aruco_localizer`), `mission_node` 마커 지점 보정
-- [x] SLAM 자율 탐색 `aruco_explore` (`w` 시작, 마커 = 맵의 끝 → 정렬 접근, 다 돌면 자동 저장, 팔 기본 자세)
+- [x] SLAM 자율 탐색 `aruco_explore` (`w` 시작, frontier 를 Nav2 로 탐색 → 지도가 다 그려지면 자동 저장·종료, 마커 = 맵의 끝(접근 후 그 뒤쪽 탐색 안 함), 팔 기본 자세)
 - [x] 화면 · 인터넷 없이 키보드만 맵핑 (`slam_nav2/headless_map.sh`, systemd 부팅 대기)
 - [ ] 시연 장소 맵핑 (`~/slam_nav2/slam_aruco.sh`) · 위치 보정 실기 확인
 - [ ] 캔 거치대 정렬 실기 테스트 (`can_offset` 실측)

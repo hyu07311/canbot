@@ -4,4 +4,4 @@ source "$(dirname "$0")/env.sh"
 D="$(cd "$(dirname "$0")" && pwd)"
 NAME="${1:-map}"
 ros2 run nav2_map_server map_saver_cli -f "$D/maps/$NAME" \
-  --ros-args -p map_subscribe_transient_local:=true
+  --ros-args -p map_subscribe_transient_local:=true -p save_map_timeout:=10.0

@@ -13,7 +13,8 @@ PC에서 TurtleBot3(waffle_pi, LDS-03)로 검증한 SLAM·Nav2·웨이포인트 
 | `env.sh` | ROS 환경, `ROS_DOMAIN_ID=30`, `TURTLEBOT3_MODEL`, `LDS_MODEL` (로봇이 바뀌면 여기만 수정) |
 | `install_deps.sh` | slam_toolbox, Nav2, teleop 등 apt 설치 (처음 1회) |
 | `slam.sh` | `scan_fix.py` + slam_toolbox 동시 실행 (맵핑) |
-| `slam_aruco.sh [이름]` | `slam.sh` + 마커 기록 + 자율 탐색(`w` 시작, 마커 = 맵의 끝, 끝나면 자동 저장) |
+| `slam_aruco.sh [이름]` | `slam.sh` + Nav2(맵핑용) + 마커 기록 + 자율 탐색 (`w` 시작, 지도가 다 그려지면 자동 저장 · 종료) |
+| `nav2_slam.sh` | 맵핑 중 Nav2 (SLAM 이 지도 제공, AMCL 없음, `config/nav2_explore_params.yaml` 느린 속도) |
 | `headless_map.sh` · `install_headless.sh` | **화면 · 인터넷 없이 키보드만** 맵핑 (부팅 시 자동 대기, `w` 로 전부 켜고 탐색) — 시연 장소 맵핑은 이것으로 |
 | `save_all.sh [이름]` | 지도 + 마커 지도 좌표(`maps/<이름>_markers.yaml`) + `waypoints.yaml` 한 번에 저장 |
 | `nav2_aruco.sh [지도.yaml]` | Nav2 + ArUco 위치 보정(`aruco_localizer`) |
@@ -63,15 +64,16 @@ echo 'source ~/slam_nav2/env.sh' >> ~/.bashrc
 
 그 뒤 `slam.sh`를 Ctrl+C로 끈다.
 
-## 1-1. ArUco 마커 = 맵의 끝, 자율 탐색 맵핑 (시연 장소)
+## 1-1. 자율 탐색 맵핑 — 지도가 다 그려지면 자동 종료, ArUco 마커 = 맵의 끝 (시연 장소)
 
-거치대(ID 3)와 마커(ID 0 쓰레기통, ID 1·2)를 **모두 붙인 상태**로 맵핑한다. **ArUco 마커는 맵의 끝**을 뜻한다.
+거치대(ID 3)와 마커(ID 0 쓰레기통, ID 1·2)를 **모두 붙인 상태**로 맵핑한다.
 
-1. 출발점에서 `slam_aruco.sh` 를 켜고 **`w`** 를 누르면 라이다로 장애물을 피하며 천천히 탐색한다 (`auto_map.py` 규칙).
-2. 아직 안 간 마커가 1.6 m 안에 보이면 멈추고, **`bin_aligner` 정렬 로직**으로 마커 정면 0.35 m 까지 다가간다.
-3. 정렬이 끝난 곳 = **맵의 끝**. 3초 멈춰 마커 지도 좌표 기록 → 180° 돌아서 탐색 계속.
-0. 시작하면 팔을 **기본 자세(home, 로보티즈 초기 자세)** 로 천천히 옮긴다.
-4. 모든 마커(ID 0~3)의 끝에 도달하면 정지 → 지도 · 마커 · 웨이포인트 자동 저장.
+1. 출발점에서 시작하면 팔을 **기본 자세(home)** 로 옮기고, 90°씩 멈추며 제자리 한 바퀴 돌아 주변을 본다.
+2. 지도에서 **아는 곳과 모르는 곳의 경계(frontier)** 를 찾아 **Nav2 로 하나씩 찾아간다** (맵핑용 느린 속도 0.12 m/s).
+3. 가는 중 아직 안 간 마커가 1.6 m 안에 보이면 멈추고 → 마커 정면으로 이동 → `bin_aligner` 정렬로 0.35 m 앞까지 접근.
+   그곳 = **맵의 끝**: 3초 멈춰 마커 지도 좌표 기록, **마커 바로 뒤쪽(폭 2 m, 4 m 깊이)은 더 탐색하지 않음**, 돌아서 계속.
+4. **갈 수 있는 경계가 더 없으면 = 맵핑 완료.** 아직 못 본 마커가 있으면 최대 5분 동안 지도 곳곳에서 둘러보며 찾고,
+   그다음 지도 · 마커 · 웨이포인트를 자동 저장하고 끝난다. (마커는 끝 표시일 뿐, 맵핑 완료 조건이 아님)
 
 | 키 | 동작 |
 |---|---|
@@ -99,6 +101,7 @@ echo 'source ~/slam_nav2/env.sh' >> ~/.bashrc
 
 - 결과: `maps/map.yaml/.pgm`, `maps/map_markers.yaml`, `waypoints.yaml` (기존 파일은 `.bak`).
 - 탐색 시간 제한 900 s (`aruco_explore.py` 파라미터 `time_limit`). 접근에 3번 실패한 마커는 건너뛴다.
+- 못 찾은 마커가 있으면 로그에 `미기록: ...` 으로 나온다. 그 마커는 웨이포인트가 없으니 위치를 확인하고 다시 맵핑하거나 `MANUAL=1` 로 기록.
 - 직접 운전하며 기록만: `MANUAL=1 ~/slam_nav2/slam_aruco.sh` → teleop → `~/slam_nav2/save_all.sh` (마커 앞에서 2~3초 멈출 것).
 - 팔 자세는 `aruco_explore.py` 파라미터 `arm_pose` (home / ready / 빈 값 = 안 움직임).
 
@@ -110,13 +113,13 @@ echo 'source ~/slam_nav2/env.sh' >> ~/.bashrc
 
 | 키 | 동작 |
 |---|---|
-| `w` | (대기 중) **전부 시작**: 라파 카메라 · ArUco(SSH) → 바퀴 · 팔 bringup → 라이다 → SLAM → 마커 기록 → 팔 기본 자세 → 자율 탐색 (약 30~60초) · (일시정지 중) 다시 출발 |
+| `w` | (대기 중) **전부 시작**: 라파 카메라 · ArUco(SSH) → 바퀴 · 팔 bringup → 라이다 → SLAM → Nav2 → 마커 기록 → 팔 기본 자세 → 자율 탐색 (약 40~70초) · (일시정지 중) 다시 출발 |
 | `s` | 일시정지 |
 | `q` | 지금 끝내고 저장 → 전부 정상 종료 |
 | `x` | 비상 중단: 저장 없이 즉시 정지 → 전부 종료 |
 
 - 순서: 라파 · OpenCR 배터리 켜기 → OpenCR RESET → Orin 켜기 (부팅 1~2분) → **로봇을 출발점에 두고** `w`.
-- 마커 4개에 모두 도달하면 자동 저장 → 전부 종료 (팔은 접힌 자세로 옮긴 뒤 토크 꺼짐) → 다시 대기. 다시 `w` 를 누르면 새로 맵핑 (이전 결과는 `.bak`).
+- **지도가 다 그려지면** 자동 저장 → 전부 종료 (팔은 접힌 자세로 옮긴 뒤 토크 꺼짐) → 다시 대기. 다시 `w` 를 누르면 새로 맵핑 (이전 결과는 `.bak`).
 - 키보드 LED (있는 키보드만): Num = 대기, Num+Caps 빠른 깜빡 = 켜는 중, Caps = 탐색 중, Caps 느린 깜빡 = 일시정지, Scroll 깜빡 = 저장 · 종료 중, 셋 다 켜짐 = 완료, 셋 다 빠른 깜빡 = 오류.
 - 로그: `~/slam_nav2/logs/<날짜_시각>/headless.log` (진행), 프로세스별 `*.log`. 나중에 화면을 연결해 확인.
 - 서비스가 키보드를 독점하므로, 화면을 연결해 키보드로 작업할 때는 `sudo systemctl stop headless-map` (끄기: `sudo systemctl disable --now headless-map`).
