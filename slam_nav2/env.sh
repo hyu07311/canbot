@@ -6,3 +6,6 @@ export ROS_DOMAIN_ID=30
 export TURTLEBOT3_MODEL=waffle_pi
 export LDS_MODEL=LDS-03
 export SLAM_NAV2=~/slam_nav2
+# Cyclone DDS (라파 <-> 오린 유선). .bashrc 를 거치지 않는 systemd 실행(headless_map)에서도 필요
+export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+export CYCLONEDDS_URI=file://$HOME/.ros/cyclonedds.xml

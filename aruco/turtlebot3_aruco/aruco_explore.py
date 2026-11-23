@@ -2,31 +2,29 @@
 
   w : 탐색 시작 / 일시정지 후 다시 시작
   s : 일시정지 (정지)
-  q : 지금 끝내기 (지도 · 마커 · 웨이포인트 저장 → 노래)
+  q : 지금 끝내기 (지도 · 마커 · 웨이포인트 저장)
+  키는 터미널 또는 /aruco_explore/key (std_msgs/String) 로 받는다 (화면 없이 쓸 때는 headless_map.py 가 보냄).
 
 동작
+  0. 시작하면 팔을 기본 자세(파라미터 arm_pose, 기본 home = 로보티즈 초기 자세)로 천천히 옮긴다.
   1. 라이다로 장애물을 피하며 천천히 돌아다닌다 (slam_nav2/scripts/auto_map.py 의 주행 규칙).
   2. 아직 안 간 마커가 보이면 멈추고, 마커를 비스듬히 보고 있으면 먼저 마커 정면 0.75 m 지점으로
      오도메트리로 이동해 마커를 바라본 뒤, bin_aligner 의 정렬 로직으로 마커 정면 standoff 까지 다가간다.
   3. 정렬이 끝난 곳 = '맵의 끝'. 3초 멈춰 marker_mapper 가 마커 지도 좌표를 기록하게 한 뒤,
      180° 돌아서 다시 탐색한다. (각 마커 앞 = 웨이포인트)
-  4. 모든 마커(기본 ID 0~3)의 끝에 도달하면 (또는 q, 시간 제한) 정지 → 지도 · 마커 · 웨이포인트 저장 → 노래.
+  4. 모든 마커(기본 ID 0~3)의 끝에 도달하면 (또는 q, 시간 제한) 정지 → 지도 · 마커 · 웨이포인트 저장 → 종료.
 
   python3 aruco_explore.py --ros-args -p map_name:=map -p time_limit:=900.0
-노래 파일을 바꾸려면 SONG_FILE=/경로/노래.wav (paplay/aplay 로 재생, 스피커가 연결돼 있어야 소리가 남)
 """
 import math
 import os
 import select
-import shutil
 import subprocess
 import sys
-import tempfile
 import termios
 import threading
 import time
 import tty
-import wave
 
 import rclpy
 from geometry_msgs.msg import PoseStamped, Twist
@@ -37,6 +35,7 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from rclpy.time import Time
 from sensor_msgs.msg import LaserScan
+from std_msgs.msg import String
 from std_srvs.srv import Trigger
 from tf2_ros import Buffer, TransformException, TransformListener
 import tf2_geometry_msgs  # noqa: F401  (PoseStamped 변환 등록)
@@ -48,52 +47,6 @@ from marker_mapper import MARKERS
 SLAM_DIR = os.path.expanduser(os.environ.get("SLAM_NAV2", "~/slam_nav2"))
 sys.path.insert(0, os.path.join(SLAM_DIR, "scripts"))
 from auto_map import STALE_SEC, decide  # noqa: E402  (팀 SLAM 자율 주행 규칙 재사용)
-
-
-# ---------------------------------------------------------------- 소리
-def make_song(path, notes, bpm=150, rate=22050):
-    """(음높이 Hz, 박자) 목록 → 16bit mono wav. 0 Hz = 쉼표."""
-    frames = bytearray()
-    beat = 60.0 / bpm
-    for freq, beats in notes:
-        n = int(rate * beat * beats)
-        for k in range(n):
-            t = k / rate
-            env = min(1.0, k / (0.01 * rate)) * max(0.0, 1.0 - k / n) ** 0.6   # 짧은 어택, 서서히 감쇠
-            v = 0.0 if freq <= 0 else env * (0.6 * math.sin(2 * math.pi * freq * t)
-                                             + 0.25 * math.sin(4 * math.pi * freq * t))
-            frames += int(max(-1, min(1, v)) * 20000).to_bytes(2, "little", signed=True)
-    with wave.open(path, "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(rate)
-        w.writeframes(bytes(frames))
-
-
-C5, D5, E5, F5, G5, A5, B5, C6, E6, G6 = 523, 587, 659, 698, 784, 880, 988, 1047, 1319, 1568
-FANFARE = [(C5, .5), (E5, .5), (G5, .5), (C6, 1), (0, .25), (G5, .5), (C6, 2), (0, .5),
-           (A5, .5), (G5, .5), (F5, .5), (E5, .5), (D5, .5), (E5, .5), (G5, .5), (C6, .5),
-           (E6, .75), (D5, .25), (C6, .5), (G6, .5), (C6, 2)]
-CHIME = [(G5, .25), (C6, .5)]
-
-
-def play(notes, wait=False):
-    song = os.environ.get("SONG_FILE") if notes is FANFARE else None
-    if not song:
-        song = os.path.join(tempfile.gettempdir(), f"aruco_explore_{len(notes)}.wav")
-        if not os.path.exists(song):
-            make_song(song, notes)
-    player = shutil.which("paplay") or shutil.which("aplay")
-    sys.stdout.write("\a")                     # 터미널 벨도 함께
-    sys.stdout.flush()
-    if not player:
-        return
-    p = subprocess.Popen([player, song], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if wait:
-        try:
-            p.wait(timeout=30)
-        except subprocess.TimeoutExpired:
-            p.kill()
 
 
 # ---------------------------------------------------------------- 탐색 노드
@@ -110,6 +63,7 @@ class Explorer(Node):
         self.retry_cooldown = p("retry_cooldown", 15.0)   # 접근 실패한 마커를 다시 시도하기까지 (s)
         self.time_limit = p("time_limit", 900.0)          # 탐색 시간 제한 (s)
         self.turn_speed = p("turn_speed", 0.5)
+        self.arm_pose = p("arm_pose", "home")              # 시작 시 팔 자세 (home / ready / '' = 안 움직임)
         self.pre_dist = p("pre_dist", 0.75)              # 정렬 전에 갈 '마커 정면' 거리 (m)
         self.pre_view_deg = p("pre_view_deg", 20.0)      # 이보다 비스듬하면 정면 지점으로 먼저 이동
         self.pre_speed = p("pre_speed", 0.08)
@@ -126,6 +80,9 @@ class Explorer(Node):
             self.create_subscription(PoseStamped, f"/aruco/{MARKERS[i]['name']}_pose",
                                      lambda m, i=i: self.marker_cb(i, m), 10)
         self.save_cli = self.create_client(Trigger, "/marker_mapper/save")
+        self.keys = []                                    # /aruco_explore/key 로 받은 키
+        self.create_subscription(String, "/aruco_explore/key",
+                                 lambda m: self.keys.append(m.data.strip().lower()[:1]), 10)
         self.ranges, self.scan_t, self.yaw, self.pose = None, 0.0, None, None
         self.turn_dir = 0
         self.reached = []                                 # 도달한 마커 (순서)
@@ -206,15 +163,18 @@ class Explorer(Node):
 
 
 class KeyReader:
-    """터미널에서 키 하나씩 읽기 (엔터 없이)."""
+    """터미널(엔터 없이) 또는 /aruco_explore/key 토픽에서 키 하나씩 읽기."""
 
-    def __init__(self):
+    def __init__(self, node):
+        self.node = node
         self.tty = sys.stdin.isatty()
         if self.tty:
             self.old = termios.tcgetattr(sys.stdin)
             tty.setcbreak(sys.stdin.fileno())
 
     def get(self):
+        if self.node.keys:
+            return self.node.keys.pop(0)
         if self.tty and select.select([sys.stdin], [], [], 0)[0]:
             return sys.stdin.read(1).lower()
         return None
@@ -257,9 +217,15 @@ def run(node, aligners, keys):
         node.stop()
         return wrap(node.yaw - start)
 
+    if node.arm_pose:
+        log(f"팔을 기본 자세({node.arm_pose})로 옮깁니다 (약 6초)")
+        r = subprocess.run(["ros2", "run", "omx_cola_grasp", "arm_pose", node.arm_pose, "--time", "6"],
+                           capture_output=True, text=True, timeout=60)
+        log("  " + (r.stdout.strip().splitlines() or ["(출력 없음)"])[-1] if r.returncode == 0
+            else f"  팔 이동 실패 (계속 진행): {r.stderr.strip()[-300:]}")
     log("준비 완료. [w] 탐색 시작   [s] 일시정지   [q] 끝내고 저장")
     if not keys.tty:
-        log("터미널 입력이 아니라서 바로 시작합니다.")
+        log("터미널 입력이 아니라서 바로 시작합니다 (키는 /aruco_explore/key).")
     running = not keys.tty
     t_run = 0.0                       # 실제로 탐색한 누적 시간
     last = time.monotonic()
@@ -335,7 +301,6 @@ def run(node, aligners, keys):
 
         # ---- 맵의 끝 도달
         log(f"  ★ 맵의 끝 도달: ID {i} ({name}) — {msg}. {node.hold:.0f}초 멈춰 기록합니다.")
-        play(CHIME)
         r = sleep(node.hold)
         node.reached.append(i)
         left = [t for t in node.targets if t not in node.reached]
@@ -435,8 +400,7 @@ def finish(node):
     wfile = os.path.join(SLAM_DIR, "waypoints.yaml")
     if os.path.exists(wfile):
         print(open(wfile, encoding="utf8").read(), flush=True)
-    log("♪ 맵핑 끝!")
-    play(FANFARE, wait=True)
+    log("맵핑 끝!")
 
 
 def main():
@@ -455,10 +419,10 @@ def main():
     for a in aligners.values():
         ex.add_node(a)
     threading.Thread(target=ex.spin, daemon=True).start()
-    keys = KeyReader()
+    keys = KeyReader(node)
     try:
         run(node, aligners, keys)
-        if rclpy.ok():                 # Ctrl+C 로 끊은 경우는 저장·노래 없이 종료 (marker_mapper 는 자체 저장)
+        if rclpy.ok():                 # Ctrl+C 로 끊은 경우는 저장 없이 종료 (marker_mapper 는 자체 저장)
             node.stop()
             finish(node)
     except (KeyboardInterrupt, ExternalShutdownException):

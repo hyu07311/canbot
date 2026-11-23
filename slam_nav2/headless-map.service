@@ -1,0 +1,19 @@
+[Unit]
+Description=TurtleBot3 headless SLAM mapping (keyboard w/s/q/x, ArUco = map ends)
+After=network-online.target chrony.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=orin
+SupplementaryGroups=input dialout
+WorkingDirectory=/home/orin
+Environment=HOME=/home/orin
+ExecStart=/home/orin/slam_nav2/headless_map.sh
+KillSignal=SIGTERM
+TimeoutStopSec=90
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
