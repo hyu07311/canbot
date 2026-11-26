@@ -13,8 +13,9 @@ cola_grasp:
     lift_height: 0.05
     gripper_action: /gripper_controller/gripper_cmd
     # 실물 확인(2026-11-22): 이 로봇은 -0.010 = 열림, + 방향 = 닫힘 (로보티즈 URDF 설명과 반대)
-    gripper_open: -0.010
-    gripper_close: 0.019          # 끝까지 닫히면 약 0.0154에서 멈춤. 캔을 잡으면 그 전에 막힘
+    # 2026-11-26 새 팔(다른 팀 조립): 그리퍼 방향이 이전 팔과 반대 (- = 닫힘, + = 열림). 이전 값은 .bak_old_arm
+    gripper_open: 0.010
+    gripper_close: -0.019         # 빈손으로 끝까지 닫히면 -0.0147 에서 멈춤 (실측). 캔을 잡으면 그 전에 막힘
     gripper_model_open: 0.019     # MoveIt 충돌 검사용 (URDF 기준 열림/닫힘)
     gripper_model_close: -0.010
     gripper_settle: 1.5         # 실물 그리퍼 결과가 동작 완료 전에 와서 추가 대기 [s]
@@ -24,7 +25,7 @@ cola_grasp:
     grasp_depth_offset: 0.033   # 손가락 끝을 캔 중심보다 더 깊이 [m] (사용자 확인: 2~3 cm 더 넣어도 됨)
     target_y_offset: 0.0        # 좌우 보정 [m] (+왼쪽). 그리퍼가 왼쪽으로 치우치면 음수
     grip_squeeze: 0.002         # 캔에 닿은 위치에서 이만큼만 더 조임 [m]
-    gripper_empty_pos: 0.0154   # 빈손으로 끝까지 닫혔을 때 위치 (실측). 이 근처면 빈손으로 보고 중단
+    gripper_empty_pos: -0.0147  # 빈손으로 끝까지 닫혔을 때 위치 (새 팔, 2026-11-26 모터 실측)
     gripper_empty_tol: 0.0015
     velocity_scaling: 0.3
     acceleration_scaling: 0.3

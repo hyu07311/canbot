@@ -80,8 +80,8 @@ mission_node.py ─┬─ Nav2 navigate_to_pose ──────────�
 |---|---|---|
 | `look_pose` | `[0.0, -1.57, 1.37, 0.26]` (= `home`, pick_place 관찰 자세) | 캔이 앞 0.3~0.6 m 에서 D435i 에 보이는지 |
 | `stow_pose` | `[0.0, -2.08, 1.52, 0.63]` (= `ready`, 접은 자세) | 주행 중 흔들림 · 라이다를 가리지 않는지 |
-| `gripper_open` | `0.019` | 그리퍼 열림 위치 (turtlebot3_manipulation 설정 확인) |
-| `gripper_empty_below` | `0.0` | 빈손으로 닫았을 때 그리퍼 관절값보다 약간 큰 값 (실측) |
+| `gripper_open` | `0.010` | 그리퍼 열림 위치. **새 팔(2026-11-26)은 + = 열림, − = 닫힘** (이전 팔과 반대) |
+| `gripper_empty_below` | `-0.0132` | 닫은 뒤 이보다 작으면 빈손. 실측: 빈손 끝까지 −0.0147, 캔 잡음 +0.0051 |
 | `drop_height` | `0.30` m | 놓을 때 그리퍼 중심 높이 (바닥 기준) — 아래 4장 |
 | `bin_height`, `bin_radius` | `0.20`, `0.095` m | MoveIt 장면에 넣는 쓰레기통 크기 |
 | `group`, `/move_action`, `gripper_action` | `arm`, …, `/gripper_controller/gripper_cmd` | 설치된 MoveIt 설정 이름 |

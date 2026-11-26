@@ -1,0 +1,223 @@
+diff -ru a/src/dynamixel_sdk_wrapper.cpp b/src/dynamixel_sdk_wrapper.cpp
+--- a/src/dynamixel_sdk_wrapper.cpp	2026-11-26 22:45:32.030932723 +0900
++++ b/src/dynamixel_sdk_wrapper.cpp	2026-11-26 22:45:32.034932805 +0900
+@@ -14,6 +14,8 @@
+ //
+ // Author: Darby Lim
+ 
++#include <chrono>
++#include <thread>
+ #include "turtlebot3_manipulation_hardware/dynamixel_sdk_wrapper.hpp"
+ 
+ #include <iostream>
+@@ -38,6 +40,19 @@
+   std::cerr << "\033[1;31m[ERROR] [DynamixelSDKWrapper] " << log << "\033[0m" << std::endl;
+ }
+ 
++
++// [local change 2026-11-26] OpenCR 응답이 SDK 대기 시간보다 늦게(약 20 ms) 오는 보드에서
++// 늦은 응답이 다음 요청의 응답 자리로 들어와, SDK writeTxRx 의 11바이트 스택 버퍼가 넘쳐
++// 프로세스가 죽었다 (stack smashing). → 요청 전에 수신 버퍼를 비우고, 실패하면 늦은 응답이
++// 다 올 때까지 기다렸다가 버린다.
++static void drain_port(dynamixel::PortHandler * port, bool after_failure)
++{
++  if (after_failure) {
++    std::this_thread::sleep_for(std::chrono::milliseconds(40));
++  }
++  port->clearPort();
++}
++
+ bool DynamixelSDKWrapper::open_port(const std::string & usb_port)
+ {
+   port_handler_ = dynamixel::PortHandler::getPortHandler(usb_port.c_str());
+@@ -58,9 +73,11 @@
+   uint8_t dxl_error = 0;
+ 
+   uint16_t model_number = 0;
++  drain_port(port_handler_, false);
+   dxl_comm_result = packet_handler_->ping(port_handler_, id_, &model_number, &dxl_error);
+ 
+   if (dxl_comm_result != COMM_SUCCESS) {
++    drain_port(port_handler_, true);
+     error_print(packet_handler_->getTxRxResult(dxl_comm_result));
+   } else if (dxl_error != 0) {
+     error_print(packet_handler_->getRxPacketError(dxl_error));
+@@ -79,10 +96,12 @@
+   int32_t dxl_comm_result = COMM_RX_FAIL;
+   uint8_t dxl_error = 0;
+ 
++  drain_port(port_handler_, false);
+   dxl_comm_result = packet_handler_->readTxRx(
+     port_handler_, id_, address, length, data, &dxl_error);
+ 
+   if (dxl_comm_result != COMM_SUCCESS) {
++    drain_port(port_handler_, true);
+     error_print(packet_handler_->getTxRxResult(dxl_comm_result));
+     return false;
+   } else if (dxl_error != 0) {
+@@ -111,10 +130,12 @@
+   int32_t dxl_comm_result = COMM_RX_FAIL;
+   uint8_t dxl_error = 0;
+ 
++  drain_port(port_handler_, false);
+   dxl_comm_result = packet_handler_->writeTxRx(
+     port_handler_, id_, address, length, data, &dxl_error);
+ 
+   if (dxl_comm_result != COMM_SUCCESS) {
++    drain_port(port_handler_, true);
+     error_print(packet_handler_->getTxRxResult(dxl_comm_result));
+     return false;
+   } else if (dxl_error != 0) {
+diff -ru a/src/opencr.cpp b/src/opencr.cpp
+--- a/src/opencr.cpp	2026-11-26 22:45:32.026932640 +0900
++++ b/src/opencr.cpp	2026-11-26 22:45:32.034932805 +0900
+@@ -21,6 +21,10 @@
+ #include <memory>
+ #include <string>
+ #include <vector>
++#include <array>
++#include <cstdlib>
++#include <fstream>
++#include <sstream>
+ 
+ namespace robotis
+ {
+@@ -35,14 +39,9 @@
+ {
+   send_heartbeat(1);
+ 
+-  std::array<int32_t, 4> tick = {2048, 750, 3040, 2500};
+-  set_joints_variables(opencr_control_table.goal_position_joint_1.address, tick);
+-  dxl_sdk_wrapper_->write_byte(opencr_control_table.goal_position_write_joints.address, 1);
+-
+-  init_gripper();
+-
+-  sleep(3);
+-
++  // [local change 2026-11-22] 종료 시 팔을 움직이거나 붙잡고 있지 않고 바로 토크 끔.
++  // 원래: 접는 자세 {2048, 750, 3040, 2500}로 이동 + 3초 대기 후 토크 끔.
++  // 팔은 종료 전에 상위 프로그램이 '준비 자세'(토크 꺼도 그대로 기대는 접힌 자세)로 천천히 옮겨 둠.
+   joints_torque(opencr::OFF);
+   wheels_torque(opencr::OFF);
+ }
+@@ -293,6 +292,34 @@
+   return radian;
+ }
+ 
++
++// [local change 2026-11-26] 관절별 조립 오프셋 (모터 혼이 틀어져 조립된 팔 보정)
++// ~/.ros/omx_joint_offsets.yaml 의 "ticks: [j1, j2, j3, j4]" (틱, 4096 = 1바퀴)
++// 실제 관절 틱 = 모터 틱 + offset.  파일이 없으면 0 (원래 동작)
++static std::array<int32_t, 4> joint_tick_offsets()
++{
++  static bool loaded = false;
++  static std::array<int32_t, 4> off = {0, 0, 0, 0};
++  if (loaded) {return off;}
++  loaded = true;
++  const char * home = std::getenv("HOME");
++  std::ifstream f(std::string(home ? home : "") + "/.ros/omx_joint_offsets.yaml");
++  std::string line;
++  while (std::getline(f, line)) {
++    auto k = line.find("ticks:");
++    if (k == std::string::npos) {continue;}
++    auto a = line.find('[', k), b = line.find(']', k);
++    if (a == std::string::npos || b == std::string::npos) {break;}
++    std::string body = line.substr(a + 1, b - a - 1);
++    for (auto & c : body) {if (c == ',') {c = ' ';}}
++    std::istringstream is(body);
++    for (auto & v : off) {is >> v;}
++    fprintf(stderr, "[opencr] joint tick offsets: %d %d %d %d\n", off[0], off[1], off[2], off[3]);
++    break;
++  }
++  return off;
++}
++
+ std::array<double, 4> OpenCR::get_joint_positions()
+ {
+   std::array<double, 4> positions = {0.0, 0.0, 0.0, 0.0};
+@@ -312,9 +339,10 @@
+       opencr_control_table.present_position_joint_4.length),
+   };
+ 
++  const auto off = joint_tick_offsets();
+   for (uint8_t i = 0; i < ticks.size(); i++) {
+     positions[i] = convert_tick_to_radian(
+-      ticks[i],
++      ticks[i] + off[i],
+       opencr::joints::MAX_TICK,
+       opencr::joints::MIN_TICK,
+       opencr::joints::MAX_RADIAN,
+@@ -408,6 +436,7 @@
+       opencr::joints::MIN_TICK,
+       opencr::joints::MAX_RADIAN,
+       opencr::joints::MIN_RADIAN);
++    tick[i] -= joint_tick_offsets()[i];
+   }
+ 
+   bool comm_result = set_joints_variables(
+diff -ru a/src/turtlebot3_manipulation_system.cpp b/src/turtlebot3_manipulation_system.cpp
+--- a/src/turtlebot3_manipulation_system.cpp	2026-11-26 22:45:32.034932805 +0900
++++ b/src/turtlebot3_manipulation_system.cpp	2026-11-26 22:45:32.034932805 +0900
+@@ -273,19 +273,54 @@
+ hardware_interface::return_type TurtleBot3ManipulationSystemHardware::write(
+   const rclcpp::Time & /*time*/, const rclcpp::Duration & /*period*/)
+ {
+-  RCLCPP_INFO_ONCE(logger, "Start to write wheels and manipulator commands");
+-  opencr_->send_heartbeat(heartbeat_++);
++  // [local change 2026-11-26] 이 OpenCR 은 명령 하나에 약 28 ms 가 걸려, 매 주기 8번 보내면
++  // 주기가 약 300 ms(3 Hz)로 느려져 팔이 떨렸다. → 바뀐 명령만 보내고(1초마다는 강제 재전송),
++  // 하트비트는 0.2초마다만 보낸다.
++  using clock = std::chrono::steady_clock;
++  static clock::time_point last_hb, last_wheel, last_joint, last_grip;
++  static std::vector<double> sent_wheel, sent_joint;
++  static double sent_grip = 1e9;
++  const auto now = clock::now();
++  auto older = [&](const clock::time_point & t, int ms) {
++      return now - t > std::chrono::milliseconds(ms);
++    };
++  auto differs = [](const std::vector<double> & a, const std::vector<double> & b, double tol) {
++      if (a.size() != b.size()) {return true;}
++      for (size_t i = 0; i < a.size(); i++) {if (std::fabs(a[i] - b[i]) > tol) {return true;}}
++      return false;
++    };
+ 
+-  if (opencr_->set_wheel_velocities(dxl_wheel_commands_) == false) {
+-    RCLCPP_ERROR(logger, "Can't control wheels");
++  RCLCPP_INFO_ONCE(logger, "Start to write wheels and manipulator commands (send-on-change)");
++  if (older(last_hb, 200)) {
++    opencr_->send_heartbeat(heartbeat_++);
++    last_hb = now;
+   }
+ 
+-  if (opencr_->set_joint_positions(dxl_joint_commands_) == false) {
+-    RCLCPP_ERROR(logger, "Can't control joints");
++  if (differs(dxl_wheel_commands_, sent_wheel, 1e-4) || older(last_wheel, 1000)) {
++    if (opencr_->set_wheel_velocities(dxl_wheel_commands_) == false) {
++      RCLCPP_ERROR(logger, "Can't control wheels");
++    } else {
++      sent_wheel = dxl_wheel_commands_;
++      last_wheel = now;
++    }
+   }
+ 
+-  if (opencr_->set_gripper_position(dxl_gripper_commands_[0]) == false) {
+-    RCLCPP_ERROR(logger, "Can't control gripper");
++  if (differs(dxl_joint_commands_, sent_joint, 1e-4) || older(last_joint, 1000)) {
++    if (opencr_->set_joint_positions(dxl_joint_commands_) == false) {
++      RCLCPP_ERROR(logger, "Can't control joints");
++    } else {
++      sent_joint = dxl_joint_commands_;
++      last_joint = now;
++    }
++  }
++
++  if (std::fabs(dxl_gripper_commands_[0] - sent_grip) > 1e-5 || older(last_grip, 1000)) {
++    if (opencr_->set_gripper_position(dxl_gripper_commands_[0]) == false) {
++      RCLCPP_ERROR(logger, "Can't control gripper");
++    } else {
++      sent_grip = dxl_gripper_commands_[0];
++      last_grip = now;
++    }
+   }
+ 
+   return hardware_interface::return_type::OK;

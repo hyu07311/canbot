@@ -68,9 +68,11 @@ class ArmServer(Node):
         self.group = p("group", "arm")
         self.vel_scale = p("velocity_scale", 0.3)
         # 실물 확인(2026-11-22): 이 로봇은 -0.010 = 열림, + 방향 = 닫힘 (URDF 설명과 반대), 빈손으로 끝까지 닫히면 약 0.0154
-        self.gripper_open = p("gripper_open", -0.010)     # 그리퍼 관절 열림 위치 (m)
+        # 2026-11-26 새 팔: 그리퍼 방향이 이전 팔과 반대 (+ = 열림, - = 닫힘). grasp_params.yaml 과 같은 값
+        self.gripper_open = p("gripper_open", 0.010)      # 그리퍼 관절 열림 위치 (m)
         self.gripper_joint = p("gripper_joint", "gripper_left_joint")
-        self.empty_above = p("gripper_empty_above", 0.014)  # 닫은 뒤 이보다 크면(끝까지 닫힘) '빈손' 판정 (실측 0.0154)
+        # 닫은 뒤 이보다 작으면(끝까지 닫힘) '빈손' 판정. 새 팔 실측: 빈손 끝까지 -0.0147, 캔 잡음 +0.0051
+        self.empty_below = p("gripper_empty_below", -0.0132)
         self.joint_states_topic = p("joint_states_topic", "/joint_states")
         # grasp_node 연동
         self.target_topic = p("target_topic", "/cola/target_point")
@@ -298,7 +300,7 @@ class ArmServer(Node):
             return False, "팔 동작 완료를 확인하지 못함"
         with self.lock:
             g = self.joints.get(self.gripper_joint)
-        if g is not None and g > self.empty_above:
+        if g is not None and g < self.empty_below:
             return False, f"그리퍼가 끝까지 닫힘 ({g:.4f}) → 빈손으로 판단"
         return True, "집기 완료"
 

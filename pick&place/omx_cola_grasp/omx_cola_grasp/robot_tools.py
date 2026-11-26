@@ -33,6 +33,21 @@ def tick_to_rad(t):
     return (t - 2048) * math.pi / 2048
 
 
+OFFSETS_FILE = os.path.expanduser('~/.ros/omx_joint_offsets.yaml')
+
+
+def joint_tick_offsets():
+    """관절별 조립 오프셋 [틱] (실제 = 모터 틱 + offset). 드라이버(opencr.cpp)와 같은 파일."""
+    try:
+        with open(OFFSETS_FILE) as f:
+            for line in f:
+                if 'ticks:' in line:
+                    return [int(v) for v in line.split('[', 1)[1].split(']')[0].replace(',', ' ').split()]
+    except (OSError, ValueError, IndexError):
+        pass
+    return [0, 0, 0, 0]
+
+
 # ---------------------------------------------------------------- OpenCR (하드웨어 노드 꺼진 상태에서만)
 def opencr_read():
     """토크 상태와 관절값 읽기 (읽기만 함). 반환: dict"""
@@ -50,7 +65,7 @@ def opencr_read():
             t, res, _ = h.read4ByteTxRx(p, OPENCR_ID, a)
             if res != 0:
                 raise RuntimeError('관절값 읽기 실패 (하드웨어 노드가 포트를 쓰고 있지 않은지 확인)')
-            q.append(tick_to_rad(t - (1 << 32) if t >= (1 << 31) else t))
+            q.append(tick_to_rad((t - (1 << 32) if t >= (1 << 31) else t) + joint_tick_offsets()[len(q)]))
         out['q'] = q
         return out
     finally:
