@@ -1,12 +1,12 @@
 """팔 동작 서비스 서버 (Orin에서 실행) — mission_node가 호출하는 팔 쪽 창구
 
   /arm/look    (Trigger)  관측 자세: 팔에 달린 D435i가 앞쪽 바닥을 내려다보게
-  /arm/stow    (Trigger)  접은 자세: 주행 · 정렬 중 (Pi 카메라 시야 가림 · 충돌 방지)
+  /arm/stow    (Trigger)  접은 자세: 주행 · 정렬 중 (충돌 방지)
   /grasp/pick  (Trigger)  기존 grasp_node 감싸기: 안정된 YOLO 목표 1개를 넘기고 완료를 기다림
   /drop/place  (Trigger)  쓰레기통 위로 팔 이동 → 그리퍼 열기 → 복귀
 
   python3 arm_server.py
-  python3 arm_server.py --ros-args -p look_pose:="[0.0, -0.3, 0.5, 1.1]"
+  python3 arm_server.py --ros-args -p look_pose:="[0.0, -1.57, 1.37, 0.26]"
 
 사용하는 인터페이스 (⚠ 설치된 turtlebot3_manipulation 설정과 이름이 같은지 확인)
   MoveIt   : /move_action (moveit_msgs/action/MoveGroup), 그룹 "arm", 관절 joint1~4
@@ -62,9 +62,9 @@ class ArmServer(Node):
     def __init__(self):
         super().__init__("arm_server")
         p = lambda n, v: self.declare_parameter(n, v).value  # noqa: E731
-        # ⚠ 자세는 RViz MotionPlanning 에서 직접 맞춰 보고 관절값을 옮겨 적을 것
-        self.look_pose = p("look_pose", [0.0, -0.3, 0.5, 1.1])
-        self.stow_pose = p("stow_pose", [0.0, -1.0, 0.3, 0.7])
+        # 실기 검증 자세 (omx_cola_grasp robot_tools.POSES): home = pick_place 관찰 자세, ready = 접은 자세
+        self.look_pose = p("look_pose", [0.0, -1.57, 1.37, 0.26])
+        self.stow_pose = p("stow_pose", [0.0, -2.08, 1.52, 0.63])
         self.group = p("group", "arm")
         self.vel_scale = p("velocity_scale", 0.3)
         # 실물 확인(2026-11-22): 이 로봇은 -0.010 = 열림, + 방향 = 닫힘 (URDF 설명과 반대), 빈손으로 끝까지 닫히면 약 0.0154
@@ -79,7 +79,7 @@ class ArmServer(Node):
         self.grasp_frame = p("grasp_frame", "link1")
         self.pick_timeout = p("pick_timeout", 55.0)   # grasp_node 집기(열기→접근→도착 확인→쥐기→들기) 약 25~35 s
         # 놓기
-        self.bin_topic = p("bin_topic", "/aruco/bin_center")
+        self.bin_topic = p("bin_topic", "/bin/center")   # bin_lidar_aligner (라이다로 찾은 통 중심)
         self.floor_frame = p("floor_frame", "base_footprint")
         self.bin_height = p("bin_height", 0.20)           # 통 높이 (m)
         self.bin_radius = p("bin_radius", 0.095)
@@ -136,7 +136,7 @@ class ArmServer(Node):
             self.targets.append((now, pt.point.x, pt.point.y, pt.point.z))
 
     def on_bin(self, msg):
-        # odom 기준으로 바꿔 저장 → 정렬 후 직진(advance)으로 마커가 안 보여도 통 위치를 쓸 수 있다
+        # odom 기준으로 바꿔 저장 → 로봇이 조금 움직여도 통 위치를 쓸 수 있다
         try:
             m = self.tf.transform(msg, self.odom_frame, timeout=Duration(seconds=0.1))
         except TransformException as e:
@@ -307,11 +307,11 @@ class ArmServer(Node):
         with self.lock:
             b = self.bin
         if b is None or time.monotonic() - b[0] > self.bin_memory:
-            return False, "최근에 본 쓰레기통 마커(bin_center)가 없음 — 정렬(align)을 먼저 실행"
+            return False, "최근에 찾은 쓰레기통 위치(/bin/center)가 없음 — 정렬(align)을 먼저 실행"
         bin_msg = b[1]
         age = time.monotonic() - b[0]
         if age > 1.0:
-            self.get_logger().info(f"마커가 {age:.0f} s 전에 본 통 위치(odom 기준)를 사용")
+            self.get_logger().info(f"{age:.0f} s 전에 찾은 통 위치(odom 기준)를 사용")
         try:
             c_floor = self.tf.transform(bin_msg, self.floor_frame, timeout=Duration(seconds=0.2))
             bx, by = c_floor.pose.position.x, c_floor.pose.position.y
@@ -335,7 +335,7 @@ class ArmServer(Node):
             r = math.hypot(pts[1][0], pts[1][1])
             reach = max_reach(pts[1][2])
             return False, (f"통 중심이 팔 범위 밖: link1에서 수평 {r:.3f} m, 최대 약 {reach:.3f} m "
-                           f"→ bin_aligner standoff 를 {max(0.0, r - reach + 0.02):.3f} m 이상 줄이세요")
+                           f"→ bin_lidar_aligner center_dist 를 {max(0.0, r - reach + 0.02):.3f} m 이상 줄이세요")
         deg, (q_above, q_drop) = plan
         self.get_logger().info(f"놓기: 통 중심 ({bx:.3f}, {by:.3f}) [{self.floor_frame}], pitch {deg:.0f} deg")
 

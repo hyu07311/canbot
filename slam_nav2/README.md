@@ -3,13 +3,47 @@
 PC에서 TurtleBot3(waffle_pi, LDS-03)로 검증한 SLAM·Nav2·웨이포인트 주행 파일을 Orin에서 바로 쓰도록 모았다.
 이전 지도와 웨이포인트는 넣지 않았다. Orin에서 새로 맵핑해서 시작한다.
 
-**이 로봇의 구성** ([저장소 README](../README.md)): OpenCR(바퀴·팔)와 LDS-03 라이다는 **Orin에 USB로 연결**되고,
-라즈베리파이는 Pi 카메라 + ArUco 인식만 한다. 시연 장소는 미리 맵핑해 두고 시연 때는 Nav2만 쓴다.
+**이 로봇의 구성** ([저장소 README](../README.md)): OpenCR(바퀴·팔)와 LDS-03 라이다는 **Orin에 USB로 연결**된다.
+라즈베리파이는 고장으로 빠졌다 (2026-11-26) → ArUco 를 쓰는 파일(`slam_aruco.sh`, `nav2_aruco.sh`, `save_all.sh`,
+`headless_map.sh`)은 쓰지 않는다. 시연 장소는 미리 맵핑해 두고 시연 때는 Nav2만 쓴다.
+
+## ★ 지금 쓰는 순서 (라이다만, Orin 하나)
+
+| 순서 | 명령 (Orin 모니터의 데스크톱 터미널에서) | 하는 일 |
+|---|---|---|
+| 1. 맵핑 | `~/slam_nav2/map_drive.sh` | bringup + 라이다 + SLAM + **RViz 지도 실시간** + 이 터미널에서 키보드 운전. 끝(`q`)에 지도 저장 여부를 물음 |
+| 2. 웨이포인트 | 맵핑 중 그대로, 또는 `~/slam_nav2/nav_drive.sh` (저장한 지도 + AMCL) | 로봇을 세우고 `h` START · `t` TRASH · `b` BIN → `waypoints.yaml` |
+| 3. 시연 | `~/slam_nav2/demo.sh` | 전부 켜고 Enter → 시나리오 ([mission](../aruco/turtlebot3_mission/README.md)) |
+
+켜기 전에 **배터리 ON → OpenCR RESET** (안 하면 `Not connected manipulator`). bringup 이 켜지면 OpenCR 이 팔을
+대기 자세로 들어 올리고, 끌 때(`q` · Ctrl+C) 팔을 접은 자세로 옮긴 뒤 토크를 끈다 — 팔 주변을 비워 둘 것.
+로그: `logs/<날짜_시각>_map|nav|demo/` (bringup · lidar · slam · nav2 ...).
+
+`drive.py` 키 (꾹 누를 필요 없이 누르면 그 속도로 계속 감)
+
+| 키 | 동작 |
+|---|---|
+| `w` / `x` | 전진 / 후진 (한 번 더 = 한 단계 빠르게, 3단계에 최고 속도) |
+| `a` / `d` | 왼쪽 / 오른쪽 회전 (전진 중이면 곡선) |
+| `s`, 스페이스 | 정지 |
+| `1` `2` `3` | 최고 속도 0.10 / 0.18 / **0.26 m/s** (기본 3 = 와플파이 최대) |
+| `h` `t` `b` | 지금 위치·방향을 START / TRASH / BIN 으로 저장 (같은 이름은 덮어씀, 이전 파일 `.bak`) |
+| `p` | 지금 위치 보기 |
+| `m` | 지금까지의 지도를 `maps/map.yaml` 로 저장 |
+| `q` | 끝 |
+
+- 빨리 맵핑하는 요령: 직선은 `3` 단계로 빠르게, **회전은 천천히**(SLAM 이 회전에 약함). 한 바퀴 돌아 출발점으로 돌아오면(루프) 지도가 반듯해진다.
+- **TRASH**: 캔이 팔 앞 약 0.3~0.6 m 에 보이고 캔을 바라보는 방향. **BIN**: 쓰레기통 정면 약 0.4~0.6 m 앞, 통을 바라보는 방향
+  (도착 후 라이다로 통을 찾아 다가간다. 통 양옆 0.3 m 안에 다른 물건을 두지 말 것).
+- 맵핑 중에 찍은 웨이포인트도 저장한 지도와 좌표가 같다. 맵핑을 다시 하면 웨이포인트도 다시 찍는다.
+- DDS 는 Orin 안에서만 통신한다 (`config/cyclonedds_local.xml`) → RViz 는 Orin 에 모니터를 연결해서 본다.
 
 ## 폴더 구성
 
 | 경로 | 내용 |
 |---|---|
+| `map_drive.sh` · `nav_drive.sh` · `demo.sh` | ★ 맵핑 · 웨이포인트 찍기 · 시연 (위 표), 공용 함수 `common_run.sh` |
+| `scripts/drive.py` | ★ 키보드 운전 + 웨이포인트 기록 + 지도 저장 |
 | `env.sh` | ROS 환경, `ROS_DOMAIN_ID=30`, `TURTLEBOT3_MODEL`, `LDS_MODEL` (로봇이 바뀌면 여기만 수정) |
 | `install_deps.sh` | slam_toolbox, Nav2, teleop 등 apt 설치 (처음 1회) |
 | `slam.sh` | `scan_fix.py` + slam_toolbox 동시 실행 (맵핑) |

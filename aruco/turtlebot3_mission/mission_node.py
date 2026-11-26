@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""시연 시나리오 전체를 순서대로 실행하는 상위 노드 (Orin에서 실행)
+"""시연 시나리오 전체를 순서대로 실행하는 상위 노드 (Orin 에서 실행, ArUco · 라즈베리파이 없음)
 
-  출발 → 쓰레기 지점 이동 → 관측 자세 → 캔 인식 → 집기 → 팔 접기
-       → 쓰레기통 지점 이동 → 마커 정렬 → 놓기 → 팔 접기 → 출발점 복귀
+  출발 → TRASH 이동 → 관측 자세 → YOLO 캔 인식 → 캔으로 미세 접근 → 집기 → 팔 접기
+       → BIN 이동 → 라이다로 쓰레기통 정렬 → 놓기 → 팔 접기 → 출발점 복귀
 
   python3 mission_node.py                                  # 전체 실행
   python3 mission_node.py go_bin align drop stow           # 원하는 단계만 (리허설용)
   python3 mission_node.py --list                           # 단계 목록
 
-웨이포인트: ~/slam_nav2/waypoints.yaml (START / P1 / P2 / TRASH / BIN)
-  맵핑 때 marker_mapper.py 가 마커 위치로 자동 생성한다 (발견 순서) (각 마커 정면, 마커를 바라보는 방향).
-  via: [P1, ...] 를 직접 넣은 지점은 그 경유지를 먼저 들러 aruco_localizer 로 위치를 보정한 뒤 이동한다.
-  marker 가 있는 지점에 도착하면 /aruco_localizer/correct 로 위치를 보정한다 (없거나 실패해도 계속 진행).
-  (직접 찍을 때는 waypoint_nav.py record 후 이름을 START / TRASH / BIN 으로 바꾸고 yaw(도)를 고친다)
+웨이포인트: ~/slam_nav2/waypoints.yaml (START / TRASH / BIN)
+  drive.py 로 로봇을 그 자리에 세우고 h / t / b 키로 기록한다 (map_drive.sh · nav_drive.sh).
+  TRASH: 캔이 팔 앞 약 0.3~0.6 m 에 보이고 캔을 바라보는 방향
+  BIN  : 쓰레기통 정면 약 0.4~0.6 m 앞, 통을 바라보는 방향
 
-필요한 노드 (모두 Orin, 라파에서는 bringup · 카메라)
-  Nav2 · AMCL, aruco_node.py, bin_aligner.py, arm_server.py, grasp_node(+ 입력 remap), cola_detector
+필요한 노드 (모두 Orin): Nav2 · AMCL, arm_server.py, bin_lidar_aligner.py,
+  omx_cola_grasp system.launch.py mission:=true (bringup · MoveIt · D435i · cola_detector · grasp_node)
+  → ~/slam_nav2/demo.sh 가 한 번에 켠다
 
-Ctrl+C: 진행 중인 Nav2 이동을 취소하고 로봇을 정지시킨다.
+Ctrl+C: 진행 중인 Nav2 이동을 취소하고 로봇을 정지시킨 뒤 팔을 접는다.
 """
 import math
 import os
@@ -33,25 +33,30 @@ from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from rclpy.signals import SignalHandlerOptions
+from rclpy.time import Time
 from std_srvs.srv import Trigger
+from tf2_geometry_msgs import do_transform_point
+from tf2_ros import Buffer, TransformException, TransformListener
 
-# slam_nav2 의 waypoint_nav.py 가 저장하는 곳. 예전 위치(~/waypoints.yaml)는 없을 때만 사용
+try:   # omx_cola_grasp 패키지(~/turtlebot3_ws)의 미세 접근 로직 재사용 (실기 검증, 단위 테스트 있음)
+    from omx_cola_grasp.approach import ApproachParams, approach_cmd, median_point
+except ImportError:  # pragma: no cover
+    ApproachParams = None
+
 WAYPOINTS = os.path.expanduser("~/slam_nav2/waypoints.yaml")
-if not os.path.exists(WAYPOINTS) and os.path.exists(os.path.expanduser("~/waypoints.yaml")):
-    WAYPOINTS = os.path.expanduser("~/waypoints.yaml")
-STEPS = ["init", "go_trash", "approach", "look", "detect", "pick", "stow",
+STEPS = ["init", "go_trash", "look", "detect", "approach", "pick", "stow",
          "go_bin", "align", "drop", "stow", "go_start"]
 STEP_INFO = {
-    "init": "출발점 초기 위치 설정 · Nav2 준비 확인",
-    "go_trash": "Nav2: 쓰레기 지점(TRASH, 캔 거치대 앞)으로 이동",
-    "approach": "캔 거치대 마커(ID 3) 정렬 + 직진 (/stand_aligner/align) → 캔이 팔 앞 약 0.30 m, 실패 시 TRASH 재이동 후 재시도",
-    "look": "팔 관측 자세 (/arm/look)",
-    "detect": "YOLO 캔 인식 대기 (안 보이면 제자리 좌우 회전 후 재시도)",
-    "pick": "집기 (/grasp/pick), 실패 시 재인식 후 재시도",
+    "init": "출발점(START) 초기 위치 설정 · Nav2 준비 확인",
+    "go_trash": "Nav2: 쓰레기 집는 곳(TRASH)으로 이동",
+    "look": "팔 관측 자세 (/arm/look) — 손목 D435i 가 앞쪽 바닥을 봄",
+    "detect": "YOLO 캔 인식 대기 (안 보이면 제자리 좌우로 돌아봄)",
+    "approach": "캔을 보면서 천천히 접근 → 캔 중심이 link1 앞 약 0.25 m (팔이 닿는 거리)",
+    "pick": "집기 (/grasp/pick), 실패 시 재인식 · 재접근 후 재시도",
     "stow": "팔 접기 (/arm/stow)",
-    "go_bin": "Nav2: 쓰레기통 지점(BIN)으로 이동",
-    "align": "쓰레기통 마커 정렬 (/bin_aligner/align), 실패 시 BIN 재이동 후 재시도",
-    "drop": "놓기 (/drop/place)",
+    "go_bin": "Nav2: 쓰레기통 앞(BIN)으로 이동",
+    "align": "라이다로 쓰레기통 정렬 (/bin_aligner/align), 실패 시 BIN 재이동 후 재시도",
+    "drop": "쓰레기통에 넣기 (/drop/place)",
     "go_start": "Nav2: 출발점(START)으로 복귀",
 }
 
@@ -61,13 +66,16 @@ DETECT_TIMEOUT = 5.0        # 한 방향에서 캔을 기다리는 시간 (s)
 DETECT_TURNS = [0.35, -0.70, 0.35]   # 못 찾으면 이만큼(rad) 차례로 돌아보고, 마지막은 원위치
 PICK_RETRIES = 1
 ALIGN_RETRIES = 1
+ARM_FRAME = "link1"
+CAN_RADIUS = 0.033          # 검출점(캔 앞 표면) → 캔 중심
+APPROACH_TIMEOUT = 40.0
+DET_MAX_AGE = 0.5           # 이보다 오래된 검출은 안 씀 (s)
 SERVICE_TIMEOUT = {"/arm/look": 40, "/arm/stow": 40, "/grasp/pick": 60,
-                   "/stand_aligner/align": 80, "/bin_aligner/align": 50, "/drop/place": 90,
-                   "/aruco_localizer/correct": 8}
+                   "/bin_aligner/align": 50, "/drop/place": 90}
 
 
 def spin_until(node, future, timeout=None):
-    """future 완료까지 대기. 짧게 끊어 돌려야 Ctrl+C가 바로 먹는다 (goto_pin.py 와 같은 방식)."""
+    """future 완료까지 대기. 짧게 끊어 돌려야 Ctrl+C가 바로 먹는다."""
     start = time.monotonic()
     while not future.done():
         rclpy.spin_once(node, timeout_sec=0.1)
@@ -97,17 +105,33 @@ class Mission(Node):
         qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(PoseWithCovarianceStamped, "amcl_pose", self.on_pose, qos)
         self.create_subscription(PointStamped, "/cola/target_point", self.on_target, 10)
+        self.tf = Buffer()
+        self.tfl = TransformListener(self.tf, None, spin_thread=True)   # TF 는 별도 노드 · 스레드에서
         self.srv_clients = {}
         self.position = None
-        self.last_target = 0.0
+        self.dets = []              # [(시각, (x, y, z))] 캔 중심, link1 기준
         self.goal_handle = None
 
     # ---------------------------------------------------------------- 공통
     def on_pose(self, msg):
         self.position = msg.pose.pose.position
 
-    def on_target(self, _msg):
-        self.last_target = time.monotonic()
+    def on_target(self, msg):
+        try:   # 손목 카메라라도 팔이 멈춰 있으면 link1 ↔ 카메라 TF 는 고정 → 최신 값 사용
+            tf = self.tf.lookup_transform(ARM_FRAME, msg.header.frame_id, Time())
+        except TransformException as e:
+            self.get_logger().warn(f"TF 실패 ({msg.header.frame_id} -> {ARM_FRAME}): {e}",
+                                   throttle_duration_sec=5.0)
+            return
+        pt = do_transform_point(msg, tf).point
+        yaw = math.atan2(pt.y, pt.x)
+        now = time.monotonic()
+        self.dets = [d for d in self.dets if now - d[0] < 2.0]
+        self.dets.append((now, (pt.x + CAN_RADIUS * math.cos(yaw), pt.y + CAN_RADIUS * math.sin(yaw), pt.z)))
+
+    def fresh(self, max_age=DET_MAX_AGE):
+        now = time.monotonic()
+        return [p for t, p in self.dets if now - t <= max_age]
 
     def log(self, text):
         print(f"[{time.strftime('%H:%M:%S')}] {text}", flush=True)
@@ -144,30 +168,6 @@ class Mission(Node):
             msg.header.stamp = self.get_clock().now().to_msg()
             self.init_pub.publish(msg)
             spin_for(self, 0.3)
-
-    def go(self, name):
-        """경유지(via)를 들러 마커로 위치 보정 → 목적지 이동 → 목적지 마커로 보정."""
-        for v in self.points[name].get("via") or []:
-            if v not in self.points:
-                self.log(f"  경유지 {v} 가 waypoints.yaml 에 없어 건너뜀")
-                continue
-            self.log(f"  경유지 {v} (위치 보정)")
-            ok, msg = self.nav_to(v)
-            if ok:
-                self.localize(v)
-            else:
-                self.log(f"  경유지 실패, 목적지로 바로 이동: {msg}")
-        ok, msg = self.nav_to(name)
-        if ok:
-            self.localize(name)
-        return ok, msg
-
-    def localize(self, name):
-        if self.points[name].get("marker") is None:
-            return
-        spin_for(self, 0.5)                    # 완전히 멈춘 뒤 마커 측정
-        ok, msg = self.call("/aruco_localizer/correct")
-        self.log(f"  마커 위치 보정 {'완료' if ok else '안 함'}: {msg}")
 
     def nav_to(self, name):
         p = self.points[name]
@@ -206,7 +206,7 @@ class Mission(Node):
             self.goal_handle = None
 
     def turn(self, angle, w=0.4):
-        """제자리 회전 (오도메트리 없이 시간 기준 — 캔을 다시 찾기 위한 대략적인 회전)."""
+        """제자리 회전 (시간 기준 — 캔을 다시 찾기 위한 대략적인 회전)."""
         cmd = Twist()
         cmd.angular.z = math.copysign(w, angle)
         end = time.monotonic() + abs(angle) / w
@@ -233,63 +233,85 @@ class Mission(Node):
             if turn:
                 self.log(f"  캔이 안 보여서 {math.degrees(turn):+.0f}° 회전")
                 self.turn(turn)
-            self.last_target = 0.0
             t0 = time.monotonic()
-            hits = 0
             while time.monotonic() - t0 < DETECT_TIMEOUT:
-                before = self.last_target
                 spin_for(self, 0.2)
-                hits = hits + 1 if self.last_target > before else 0
-                if hits >= 5:            # 1초 가까이 연속으로 보이면 인식 성공
-                    return True, "캔 인식"
+                if len(self.fresh(1.0)) >= 5:      # 1초 안에 5번 이상 보이면 인식 성공
+                    x, y, _ = median_point(self.fresh(1.0))
+                    return True, f"캔 인식 (link1 앞 {x:.2f} m, 옆 {y:+.2f} m)"
         return False, "캔을 찾지 못함"
+
+    def step_approach(self):
+        """캔을 보면서 회전 → 직진/후진 (omx_cola_grasp.approach, 실기 검증된 로직)."""
+        if ApproachParams is None:
+            return False, "omx_cola_grasp 패키지를 못 찾음 (source ~/turtlebot3_ws/install/setup.bash)"
+        p = ApproachParams(target_x=0.25, x_tol=0.02, yaw_tol=math.radians(4.0), max_lin=0.05, max_ang=0.3)
+        end = time.monotonic() + APPROACH_TIMEOUT
+        rotating, lost_since = True, None
+        try:
+            while time.monotonic() < end:
+                spin_for(self, 0.1)
+                pts = self.fresh()[-3:]
+                if not pts:
+                    self.cmd_pub.publish(Twist())          # 안 보이면 멈추고 기다림
+                    lost_since = lost_since or time.monotonic()
+                    if time.monotonic() - lost_since > 3.0:
+                        return False, "접근 중 캔을 놓침"
+                    continue
+                lost_since = None
+                x, y, _ = median_point(pts)
+                v, w, done, rotating = approach_cmd(x, y, p, rotating)
+                if done:
+                    return True, f"접근 완료: 캔 중심 link1 앞 {x:.3f} m, 옆 {y:+.3f} m"
+                cmd = Twist()
+                cmd.linear.x, cmd.angular.z = float(v), float(w)
+                self.cmd_pub.publish(cmd)
+            return False, "접근 시간 초과"
+        finally:
+            self.stop_base()
 
     def step_pick(self):
         for attempt in range(PICK_RETRIES + 1):
             if attempt:
-                self.log("  관측 자세로 돌아가 다시 인식합니다.")
-                ok, msg = self.call("/arm/look")
-                if not ok:
-                    return False, msg
-                ok, msg = self.step_detect()
-                if not ok:
-                    return False, msg
+                self.log("  관측 자세로 돌아가 다시 인식 · 접근합니다.")
+                for fn in (lambda: self.call("/arm/look"), self.step_detect, self.step_approach):
+                    ok, msg = fn()
+                    if not ok:
+                        return False, msg
+            spin_for(self, 1.0)          # 멈춘 뒤 검출이 안정되게
             ok, msg = self.call("/grasp/pick")
             if ok:
                 return True, msg
             self.log(f"  집기 실패: {msg}")
         return False, "집기 재시도 모두 실패"
 
-    def align_at(self, point, service):
-        """마커 정렬 서비스 호출, 실패하면 Nav2 로 point 에 다시 간 뒤 재시도."""
+    def step_align(self):
+        """라이다 쓰레기통 정렬, 실패하면 Nav2 로 BIN 에 다시 간 뒤 재시도."""
         for attempt in range(ALIGN_RETRIES + 1):
             if attempt:
-                self.log(f"  {point} 지점으로 다시 이동 후 재정렬합니다.")
-                ok, msg = self.nav_to(point)     # 경유지는 다시 들르지 않음
+                self.log("  BIN 으로 다시 이동 후 재정렬합니다.")
+                ok, msg = self.nav_to("BIN")
                 if not ok:
                     return False, msg
-            ok, msg = self.call(service)
+            ok, msg = self.call("/bin_aligner/align")
             if ok:
                 return True, msg
             self.log(f"  정렬 실패: {msg}")
         return False, "정렬 재시도 모두 실패"
 
-    def step_align(self):
-        return self.align_at("BIN", "/bin_aligner/align")
-
     def run_step(self, step):
         return {
             "init": self.step_init,
-            "go_trash": lambda: self.go("TRASH"),
-            "approach": lambda: self.align_at("TRASH", "/stand_aligner/align"),
+            "go_trash": lambda: self.nav_to("TRASH"),
             "look": lambda: self.call("/arm/look"),
             "detect": self.step_detect,
+            "approach": self.step_approach,
             "pick": self.step_pick,
             "stow": lambda: self.call("/arm/stow"),
-            "go_bin": lambda: self.go("BIN"),
+            "go_bin": lambda: self.nav_to("BIN"),
             "align": self.step_align,
             "drop": lambda: self.call("/drop/place"),
-            "go_start": lambda: self.go("START"),
+            "go_start": lambda: self.nav_to("START"),
         }[step]()
 
     def safe_stop(self):
@@ -302,7 +324,7 @@ class Mission(Node):
 
 def load_points():
     if not os.path.exists(WAYPOINTS):
-        return None, f"{WAYPOINTS} 가 없습니다. waypoint_nav.py record 로 만드세요."
+        return None, f"{WAYPOINTS} 가 없습니다. drive.py 로 h/t/b 를 눌러 START/TRASH/BIN 을 기록하세요."
     with open(WAYPOINTS, encoding="utf8") as f:
         pts = {p["name"]: p for p in (yaml.safe_load(f) or [])}
     return pts, ""
