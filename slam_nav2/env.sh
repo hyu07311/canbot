@@ -8,4 +8,14 @@ export LDS_MODEL=LDS-03
 export SLAM_NAV2=~/slam_nav2
 # Cyclone DDS (라파 <-> 오린 유선). .bashrc 를 거치지 않는 systemd 실행(headless_map)에서도 필요
 export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
-export CYCLONEDDS_URI=file://$HOME/.ros/cyclonedds.xml
+# 라파 유선(enP8p1s0)에 IPv4 가 없으면(케이블 빠짐) DDS 가 아예 안 떠서 모든 ROS 노드가 죽는다
+# → 그때는 이 컴퓨터 안에서만 통신하는 설정으로 대신 (라파 토픽은 안 보임)
+export ROS_LINK_IFACE=enP8p1s0
+if ip -4 -o addr show dev "$ROS_LINK_IFACE" 2>/dev/null | grep -q inet; then
+  export ROS_LINK_MODE=wired
+  export CYCLONEDDS_URI=file://$HOME/.ros/cyclonedds.xml
+else
+  export ROS_LINK_MODE=local
+  export CYCLONEDDS_URI=file://$HOME/slam_nav2/config/cyclonedds_local.xml
+  [ -t 2 ] && echo "[env.sh] 라파 유선($ROS_LINK_IFACE) 없음 → DDS 로컬 전용(lo). 케이블 꽂은 뒤 새 터미널을 여세요." >&2
+fi

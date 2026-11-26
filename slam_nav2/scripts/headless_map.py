@@ -49,6 +49,30 @@ ARUCO_DIR = os.environ.get("ARUCO_DIR", os.path.join(HOME, "turtlebot", "aruco",
 PI = os.environ.get("PI_HOST", "turtlebot@192.168.10.1")
 MAP_NAME = os.environ.get("MAP_NAME", "map")
 
+LINK_IFACE = os.environ.get("ROS_LINK_IFACE", "enP8p1s0")
+LINK_MODE = os.environ.get("ROS_LINK_MODE", "wired")   # env.sh 가 고른 DDS 모드 (wired / local)
+
+
+def desktop_active():
+    """x11/wayland 로그인 세션이 활성이면 True (그땐 키 입력이 데스크톱에도 같이 들어감)."""
+    try:
+        out = subprocess.run(["loginctl", "list-sessions", "--no-legend"], capture_output=True, text=True,
+                             timeout=3).stdout
+        for sid in (line.split()[0] for line in out.splitlines() if line.strip()):
+            info = subprocess.run(["loginctl", "show-session", sid, "-p", "Type", "-p", "Active"],
+                                  capture_output=True, text=True, timeout=3).stdout
+            if "Active=yes" in info and ("Type=x11" in info or "Type=wayland" in info):
+                return True
+    except Exception:  # noqa: BLE001
+        pass
+    return False
+
+
+def link_up():
+    r = subprocess.run(["ip", "-4", "-o", "addr", "show", "dev", LINK_IFACE], capture_output=True, text=True)
+    return "inet" in r.stdout
+
+
 EV_SYN, EV_KEY, EV_LED = 0, 1, 0x11
 KEYS = {17: "w", 31: "s", 16: "q", 45: "x"}
 LED_NUM, LED_CAPS, LED_SCROLL = 0, 1, 2
@@ -90,10 +114,11 @@ class Keyboards:
             except OSError as e:
                 log(f"키보드 열기 실패 {os.path.basename(p)}: {e} (input 그룹 권한 확인)")
                 continue
-            try:
-                fcntl.ioctl(fd, EVIOCGRAB, 1)          # 다른 곳(로그인 화면 등)에 입력되지 않게
-            except OSError:
-                pass
+            if not desktop_active():                    # 모니터로 데스크톱 쓰는 중이면 키보드를 뺏지 않음
+                try:
+                    fcntl.ioctl(fd, EVIOCGRAB, 1)      # 다른 곳(로그인 화면 등)에 입력되지 않게
+                except OSError:
+                    pass
             self.devs[p] = fd
             log(f"키보드 연결: {os.path.basename(p)}")
 
@@ -266,6 +291,13 @@ class Headless:
                     raise RuntimeError(f"{', '.join(dead)} 이(가) 종료됨 (로그 확인)")
             raise RuntimeError(f"/{name} 이(가) {timeout:.0f}초 안에 안 나옴")
 
+        link_now = "wired" if link_up() else "local"
+        if link_now != LINK_MODE:
+            # 켜질 때와 케이블 상태가 다름 → DDS 설정을 다시 고르려고 종료 (systemd 가 5초 뒤 재시작)
+            log(f"라파 유선 상태 바뀜 ({LINK_MODE} → {link_now}) → DDS 다시 설정하려고 재시작. 5~35초 뒤 w 를 다시 누르세요")
+            raise SystemExit(3)
+        if LINK_MODE != "wired":
+            raise RuntimeError(f"라파 유선({LINK_IFACE}) 연결 없음 → 랜선 · 라파 전원 확인")
         log("1/7 라파: Pi 카메라 + ArUco 인식")
         ok, out = ssh_pi("~/turtlebot/pi_tools/start_camera.sh && sleep 4 && ~/turtlebot/pi_tools/start_aruco.sh", 40)
         log(f"  {out}")
@@ -317,7 +349,7 @@ class Headless:
         return os.path.exists(f) and os.path.getmtime(f) > t
 
     def run(self):
-        log(f"대기 중: w 를 누르면 시작 (로그 {LOG_DIR})")
+        log(f"대기 중: w 를 누르면 시작 (DDS {LINK_MODE}, 로그 {LOG_DIR})")
         while True:
             keys = self.kb.read(0.1)
             if self.explorer is None:
