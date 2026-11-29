@@ -27,7 +27,8 @@ import threading
 import time
 
 import rclpy
-from control_msgs.action import GripperCommand
+from builtin_interfaces.msg import Duration as DurationMsg
+from control_msgs.action import FollowJointTrajectory, GripperCommand
 from geometry_msgs.msg import Point, PointStamped, Pose, PoseStamped
 from moveit_msgs.action import MoveGroup
 from moveit_msgs.msg import CollisionObject, Constraints, JointConstraint, MoveItErrorCodes
@@ -39,6 +40,7 @@ from rclpy.node import Node
 from rclpy.time import Time
 from sensor_msgs.msg import JointState
 from shape_msgs.msg import SolidPrimitive
+from trajectory_msgs.msg import JointTrajectoryPoint
 from std_msgs.msg import Bool
 from std_srvs.srv import Trigger
 from tf2_ros import Buffer, TransformException, TransformListener
@@ -95,6 +97,15 @@ class ArmServer(Node):
         self.tf = Buffer()
         self.tf_listener = TransformListener(self.tf, self)
         self.move = ActionClient(self, MoveGroup, "/move_action", callback_group=cb)
+        # 2026-11-29: 접은 자세(ready: 관절2 -2.08, 관절3 1.52)가 URDF/MoveIt 관절 한계(관절2 >= -1.79, 관절3 <= 1.38)
+        # 밖이라 MoveIt 이 그 자세에서 출발하는 계획을 거부했다 (실주행 error_code 99999). pick_place 처럼
+        # 팔 컨트롤러에 직접 천천히 보낸다 (집기는 grasp_node 가 관측 자세(한계 안)에서 MoveIt 으로).
+        self.traj = ActionClient(self, FollowJointTrajectory, "/arm_controller/follow_joint_trajectory",
+                                 callback_group=cb)
+        self.joint_speed = p("joint_speed", 0.4)     # 직접 이동 시 가장 많이 도는 관절의 평균 속도 (rad/s)
+        # 도착 판정: 캔을 들고 팔을 뻗으면 무게로 1~2° 처짐 (2026-11-29 실주행: 통 위 자세 오차 0.035 rad 로 실패)
+        self.reach_tol = p("reach_tol", 0.06)        # 이 안이면 도착 (rad)
+        self.reach_tol_warn = p("reach_tol_warn", 0.12)   # 시간 안에 이 안까지 오면 경고만 하고 진행 (rad)
         self.grip = ActionClient(self, GripperCommand,
                                  p("gripper_action", "/gripper_controller/gripper_cmd"), callback_group=cb)
         self.grasp_target_pub = self.create_publisher(PointStamped, self.grasp_target_topic, 10)
@@ -153,6 +164,43 @@ class ArmServer(Node):
 
     # ------------------------------------------------------------ 저수준 동작
     def move_joints(self, q, timeout=30.0):
+        """팔 컨트롤러로 직접 이동 (MoveIt 계획 없음, 관절 공간 직선 보간, 천천히) → 실제 도착까지 대기."""
+        if not self.traj.wait_for_server(timeout_sec=5.0):
+            return False, "팔 컨트롤러(/arm_controller)를 찾지 못함 (bringup 확인)"
+        with self.lock:
+            cur = [self.joints.get(n) for n in ARM_JOINTS]
+        if any(v is None for v in cur):
+            return False, "관절 상태(/joint_states)가 없음"
+        dur = max(3.0, max(abs(a - b) for a, b in zip(q, cur)) / self.joint_speed)
+        goal = FollowJointTrajectory.Goal()
+        goal.trajectory.joint_names = list(ARM_JOINTS)
+        pt = JointTrajectoryPoint()
+        pt.positions = [float(v) for v in q]
+        pt.velocities = [0.0] * 4
+        pt.time_from_start = DurationMsg(sec=int(dur), nanosec=int((dur % 1) * 1e9))
+        goal.trajectory.points = [pt]
+        handle = wait_future(self.traj.send_goal_async(goal), 5.0)
+        if handle is None or not handle.accepted:
+            return False, "팔 컨트롤러가 목표를 거부"
+        res = wait_future(handle.get_result_async(), dur + timeout)
+        if res is None:
+            handle.cancel_goal_async()
+            return False, "팔 이동 시간 초과"
+        t0 = time.monotonic()                      # 실물 모터는 컨트롤러 완료 보고 뒤에도 늦게 도착
+        while time.monotonic() - t0 < 6.0:
+            with self.lock:
+                cur = [self.joints.get(n, 0.0) for n in ARM_JOINTS]
+            err = max(abs(a - b) for a, b in zip(q, cur))
+            if err < self.reach_tol:
+                return True, "ok"
+            time.sleep(0.1)
+        if err < self.reach_tol_warn:
+            self.get_logger().warn(f"목표 자세 오차 {err:.3f} rad (무게로 처짐으로 보고 진행)")
+            return True, f"ok (오차 {err:.3f} rad)"
+        return False, f"목표 자세에 도착하지 못함 (최대 오차 {err:.3f} rad)"
+
+    def move_joints_moveit(self, q, timeout=30.0):
+        """(예전 방식, 참고용) MoveIt 계획 이동 — 시작 · 목표가 URDF 관절 한계 안이어야 함."""
         if not self.move.wait_for_server(timeout_sec=5.0):
             return False, "MoveIt(/move_action)를 찾지 못함"
         goal = MoveGroup.Goal()
@@ -369,7 +417,8 @@ def main():
         pass
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        if rclpy.ok():          # Ctrl+C 로 이미 종료된 경우 두 번 부르면 오류
+            rclpy.shutdown()
 
 
 if __name__ == "__main__":

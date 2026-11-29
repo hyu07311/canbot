@@ -7,6 +7,21 @@ YOLO로 찾아 집은 뒤 정해 둔 쓰레기통 위치로 가서 버리는 시
 > 맵핑은 라이다만(키보드 운전), 웨이포인트(START / TRASH / BIN)는 로봇을 그 자리에 세우고 키로 기록,
 > 쓰레기통 앞 정렬은 Pi 카메라 마커 대신 **라이다로 원형 통을 찾아** 맞춥니다. ArUco 관련 코드·문서는 참고용으로만 남겨 둡니다.
 
+## 현재 상태 (2026-11-30)
+
+**실제 로봇에서 출발 → 캔 인식 → 집기 → 쓰레기통 이동 · 정렬까지 성공** (2026-11-29 23:42).
+놓기는 팔이 통 위 자세에 2° 차이로 도착했는데 도착 판정이 너무 빡빡해 그리퍼를 열기 직전 멈춤 → 판정 완화 (다음 실행에서 확인).
+
+| | 내용 |
+|---|---|
+| 하드웨어 | **새 Orin(Orin Nano Super) · 새 OpenCR · 다른 팀이 조립한 팔** (SSD 만 그대로) — 설정 정리: [`pick&place/omx_cola_grasp/patches/README_new_arm.md`](pick%26place/omx_cola_grasp/patches/README_new_arm.md) |
+| 캔 인식 | **코카콜라 전용 YOLO26n 학습 → TensorRT FP16** (테스트 mAP50 0.939, 추론 10.8 ms) — [`yolo_coke/`](yolo_coke/README.md) |
+| 지도 | 시연 장소 맵 + START/TRASH/BIN — [`slam_nav2/maps/demo_map_20261126/`](slam_nav2/maps/demo_map_20261126) |
+| 점검 | 하드웨어 없는 시연 전체 시뮬레이션 14단계 통과 — `slam_nav2/sim/sim_demo.sh` |
+| 시작 | `~/nav2_start` (배터리 · 모터 인식 확인 → 시연), 바탕화면 `nav2_start.sh` |
+
+![demo map](slam_nav2/maps/demo_map_20261126/map_waypoints.png)
+
 - 학부 수업 · 3인 팀 · 2026.09 ~
 - Ubuntu 22.04 · ROS 2 Humble · slam_toolbox · Nav2 · MoveIt 2 · YOLO26n (TensorRT) · OpenCV ArUco
 
@@ -24,7 +39,15 @@ AMCL 초기화                      캔을 보며 천천히 접근 → OMX 로 �
 |---|---|---|
 | 맵핑 (한 번) | `~/slam_nav2/map_drive.sh` | 라이다 SLAM + RViz 지도 실시간 + 키보드 운전, `m`/종료 시 지도 저장 |
 | 웨이포인트 (한 번) | 맵핑 중 또는 `~/slam_nav2/nav_drive.sh` | 로봇을 세우고 `h` START · `t` TRASH(집는 곳) · `b` BIN(통 앞) |
-| 시연 | `~/slam_nav2/demo.sh` | 전부 켜고 Enter → 시나리오 (`mission_node.py`) |
+| **시연** | **`~/nav2_start`** (= `slam_nav2/nav2_start`, 홈에 복사) | 배터리 · 모터 인식 확인 → `demo.sh` → Enter → 시나리오 (`mission_node.py`) |
+| 주행만 / 시뮬레이션 | `~/nav2_start drive` / `~/nav2_start sim` | 팔 · 카메라 없이 START→TRASH→BIN / 하드웨어 없이 전체 점검 |
+| 카메라 점검 | `~/slam_nav2/camera_check.sh [look]` | D435i + YOLO 박스 + 뎁스 화면 + 라이다 정면 거리 |
+
+시나리오 14단계 (`mission_node.py --list`):
+`init`(START 위치 설정, Nav2 켜질 때까지 대기) → `go_trash`(Nav2 로 TRASH **0.45 m 뒤 대기점** → 앞쪽 라이다 보며 **0.5 m 직진**)
+→ `look`(팔 관측 자세) → `detect`(YOLO `Coca-Cola`) → `approach`(캔을 정면에 두고 **카메라→캔 0.20 m** 까지) → `pick`
+→ `stow` → `backoff`(0.3 m 후진) → `go_bin`(BIN 0.45 m 뒤 대기점) → `align`(라이다로 원형 통 정렬, 통 중심 0.23 m)
+→ `drop` → `stow` → `backoff` → `go_start`
 
 ## 기반 하드웨어 (ROBOTIS)
 
@@ -79,11 +102,14 @@ AMCL 초기화                      캔을 보며 천천히 접근 → OMX 로 �
 
 | 폴더 | 내용 | 상태 |
 |---|---|---|
-| [`slam_nav2/`](slam_nav2/README.md) | SLAM(slam_toolbox) · 지도 저장 · Nav2 · 웨이포인트 주행 스크립트 | PC에서 검증, Orin 설치 완료 · 시연 장소 맵핑 전 |
+| [`slam_nav2/`](slam_nav2/README.md) | 맵핑 · Nav2 · 웨이포인트 · 시연 시작(`demo.sh`, `nav2_start`) · 카메라 점검 · 시뮬레이션 | **실기 사용 중** (시연 장소 맵핑 완료) |
 | [`pick&place/`](pick%26place/README.md) | D435i + YOLO 캔 인식 → 집기 → 받침대에 놓기 (`omx_cola_grasp` 패키지), 손목 카메라 보정 | **실기 4회 연속 성공**, 오프라인 동작 |
 | [`aruco/turtlebot3_aruco/`](aruco/turtlebot3_aruco/README.md) | ArUco 인식 노드(원통 곡면 보정), 쓰레기통 정렬 노드, 인쇄용 마커 | 시뮬레이션 검증, 실기 전 |
-| [`aruco/turtlebot3_mission/`](aruco/turtlebot3_mission/README.md) | 시연 시나리오 상위 노드(`mission_node`), 팔 서비스(`arm_server`), OMX IK | 로직 검증, 실기 전 |
+| [`aruco/turtlebot3_mission/`](aruco/turtlebot3_mission/README.md) | 시연 시나리오(`mission_node`), 팔 서비스(`arm_server`), **라이다 쓰레기통 정렬**(`bin_lidar_aligner`), OMX IK | **실기: 집기 · 통 정렬 성공** |
 | [`pi_to_orin/`](pi_to_orin/) | TurtleBot3 + OMX + Orin 통합 세팅 가이드 (PDF) | |
+| [`yolo_coke/`](yolo_coke/README.md) | 코카콜라 캔 YOLO26n 학습 · TensorRT 변환 자료 (그래프, 가중치, 로그) | 테스트 mAP50 0.939, 실카메라 0.92 |
+| `slam_nav2/sim/` | 시연 시뮬레이션 (가짜 하드웨어 + 지도 기반 가상 라이다 + 가짜 캔 검출) | 14단계 통과 |
+| `slam_nav2/maps/demo_map_20261126/` | 실제 시연 지도 · 웨이포인트 · 지도 이미지 | 사용 중 |
 
 ## 오프라인 동작
 
@@ -113,5 +139,12 @@ AMCL 초기화                      캔을 보며 천천히 접근 → OMX 로 �
 - [ ] 쓰레기통 정렬 · 투입 실기, 전체 시나리오 리허설
 - [x] (2026-11-26) 라즈베리파이 고장 → ArUco 제거: 키보드 맵핑 `map_drive.sh`, 웨이포인트 키 기록 `drive.py`,
       라이다 쓰레기통 정렬 `bin_lidar_aligner.py` (시뮬레이션 30/30), YOLO 미세 접근 `mission_node`, 시연 `demo.sh`
-- [ ] 시연 장소 맵핑 · 웨이포인트 기록 (`map_drive.sh`)
-- [ ] 라이다 통 인식 실기 확인 (`ros2 service call /bin_aligner/detect std_srvs/srv/Trigger`) → 정렬 · 투입 → 전체 리허설
+- [x] 시연 장소 맵핑 · 웨이포인트 기록 (2026-11-26, `maps/demo_map_20261126`)
+- [x] (2026-11-26) **새 하드웨어** 대응: OpenCR 펌웨어(aarch64 업로더 빌드), 팔 조립 오프셋(관절1 180°, 관절3 46°), 그리퍼 방향 반대,
+      **모터 Return Delay 250→0 (U2D2)** → OpenCR 응답 27 ms → 0.8 ms, YOLO 엔진 새 Orin 에서 재변환 → pick_place 실기 성공
+- [x] (2026-11-29) 시연 전체 시뮬레이션 → 버그 6개 수정 (시작 교착, Nav2 준비 전 목표, 물체 앞 웨이포인트 → 대기점, 오래된 위치로 도착 판정, 후진 단계, 드라이버 버퍼 넘침 크래시)
+- [x] (2026-11-29) 팔 서비스 MoveIt → 팔 컨트롤러 직접 이동 (접은 자세가 URDF 관절 한계 밖), 시작 스크립트 `nav2_start` · 남은 노드 검사
+- [x] (2026-11-29) **코카콜라 캔 YOLO26n 학습 + TensorRT FP16** → 시연 · pick_place · 카메라 점검에 적용
+- [x] (2026-11-29) 실기: 출발 → TRASH 대기점 → 0.5 m 직진 → YOLO 인식 → 카메라 0.20 m 접근 → **집기 성공** → 쓰레기통 이동 → **라이다 정렬 성공**
+- [ ] 놓기 (팔 도착 판정 0.03 → 0.06 rad 완화 후 재시험) → 출발점 복귀까지 전체 리허설
+- [ ] 배터리 전압 확인 (11.8 V 이하에서 모터 시작 순간 통신 끊김 의심)

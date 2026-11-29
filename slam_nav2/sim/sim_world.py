@@ -31,7 +31,7 @@ BIN_R = 0.095
 LOOK_POSE = [0.0, -1.57, 1.37, 0.26]   # arm_server look_pose (= home)
 LOOK_TOL = 0.08
 CAM_FOV = math.radians(35)       # 손목 카메라 수평 반화각 (근사)
-CAM_RANGE = (0.12, 0.9)          # 캔이 보이는 거리 (base_link 기준, m)
+CAM_RANGE = (0.12, 0.55)         # 캔이 보이는 거리 (base_link 기준, m) — 2026-11-29 실주행: 대기점(약 0.67 m)에선 못 봄
 
 
 def yaw_of(q):

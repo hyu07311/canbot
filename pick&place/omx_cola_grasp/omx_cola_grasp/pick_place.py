@@ -40,7 +40,7 @@ class PickPlace:
     def __init__(self, node, a):
         self.node, self.a = node, a
         self.arm = ArmMover(node)
-        self.scene = SceneMeasurer(node, model_path=a.model)
+        self.scene = SceneMeasurer(node, model_path=a.model, stand_model_path=a.stand_model)
         self.setp = node.create_client(SetParameters, f'{GRASP}/set_parameters')
         self.getp = node.create_client(GetParameters, f'{GRASP}/get_parameters')
         self.target_pub = node.create_publisher(PointStamped, '/cola/target_point', 1)
@@ -171,7 +171,8 @@ def main(argv=None):
     ap.add_argument('--place-look', type=float, nargs=4, default=[-0.9, -1.57, 1.37, 0.45],
                     help='받침대 관찰 자세 (기본: 오른쪽 약 50°)')
     ap.add_argument('--move-time', type=float, default=6.0)
-    ap.add_argument('--model', default='/home/orin/yolo/yolo26n.engine')
+    ap.add_argument('--model', default='/home/orin/yolo/coke_yolo26n.engine', help='캔 검출 모델 (코카콜라 전용)')
+    ap.add_argument('--stand-model', default='/home/orin/yolo/yolo26n.engine', help='흰 받침대 검출 모델 (COCO)')
     a = ap.parse_args(rclpy.utilities.remove_ros_args(argv or sys.argv)[1:])
     rclpy.init()
     node = rclpy.create_node('pick_place')

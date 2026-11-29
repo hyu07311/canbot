@@ -45,17 +45,20 @@ from tf2_ros import Buffer, TransformException, TransformListener
 try:   # omx_cola_grasp 패키지(~/turtlebot3_ws)의 미세 접근 로직 재사용 (실기 검증, 단위 테스트 있음)
     from omx_cola_grasp.approach import ApproachParams, approach_cmd, median_point
 except ImportError:  # pragma: no cover
-    ApproachParams = None
+    ApproachParams = approach_cmd = None
+
+    def median_point(pts):
+        return tuple(sorted(p[i] for p in pts)[len(pts) // 2] for i in range(3)) if pts else None
 
 WAYPOINTS = os.path.expanduser("~/slam_nav2/waypoints.yaml")
 STEPS = ["init", "go_trash", "look", "detect", "approach", "pick", "stow", "backoff",
          "go_bin", "align", "drop", "stow", "backoff", "go_start"]
 STEP_INFO = {
     "init": "출발점(START) 초기 위치 설정 · Nav2 준비 확인",
-    "go_trash": "Nav2: 쓰레기 집는 곳(TRASH)으로 이동",
+    "go_trash": "Nav2: 쓰레기 집는 곳(TRASH) 대기점으로 이동 → 앞쪽 라이다 보며 0.5 m 더 직진",
     "look": "팔 관측 자세 (/arm/look) — 손목 D435i 가 앞쪽 바닥을 봄",
     "detect": "YOLO 캔 인식 대기 (안 보이면 제자리 좌우로 돌아봄)",
-    "approach": "캔을 보면서 천천히 접근 → 캔 중심이 link1 앞 약 0.25 m (팔이 닿는 거리)",
+    "approach": "캔을 보면서 정면으로 돌고 → 카메라에서 캔까지 0.20 m 남을 때까지 천천히 접근",
     "pick": "집기 (/grasp/pick), 실패 시 재인식 · 재접근 후 재시도",
     "stow": "팔 접기 (/arm/stow)",
     "backoff": "물체(받침 · 쓰레기통)에서 천천히 후진 (뒤쪽 라이다 확인) — 붙은 채로 Nav2 를 시작하면 중단됨",
@@ -71,6 +74,11 @@ ARRIVAL_TOL = 0.40          # Nav2 성공 후 AMCL 위치로 다시 확인하는
 # (2026-11-27 실주행 · 2026-11-29 시뮬레이션). → 웨이포인트 방향으로 이만큼 뒤(대기점)까지만 Nav2 로 가고,
 # 나머지는 approach(YOLO) · align(라이다) 단계가 센서를 보며 다가간다.
 STAGING_BACK = {"TRASH": 0.45, "BIN": 0.45}
+# 2026-11-29 실주행: TRASH 대기점(0.45 m 뒤)에서는 캔이 멀어 YOLO 가 못 찾음 → 대기점 도착 후 이만큼 천천히 직진
+CREEP_AFTER = {"TRASH": 0.50}   # 2026-11-29: 0.30 → 0.50 (사용자 요청, 더 가까이서 YOLO)
+CREEP_SPEED = 0.06           # m/s
+FRONT_CLEAR = 0.20           # 라이다 기준 앞쪽 ±20° 에 이보다 가까운 물체가 있으면 직진 멈춤 (m)
+FRONT_SELF = 0.06            # 이보다 가까운 값은 로봇 자신(팔 · 몸체)으로 보고 무시 (m)
 DETECT_TIMEOUT = 5.0        # 한 방향에서 캔을 기다리는 시간 (s)
 DETECT_TURNS = [0.35, -0.70, 0.35]   # 못 찾으면 이만큼(rad) 차례로 돌아보고, 마지막은 원위치
 PICK_RETRIES = 1
@@ -78,6 +86,12 @@ ALIGN_RETRIES = 1
 ARM_FRAME = "link1"
 CAN_RADIUS = 0.033          # 검출점(캔 앞 표면) → 캔 중심
 APPROACH_TIMEOUT = 40.0
+# 2026-11-29 사용자 요청: YOLO 로 캔을 찾으면 '카메라 → 캔 앞면' 거리(뎁스, camera_check 화면에 나오는 값)가
+# 이만큼 남을 때까지 다가간다 (예전: 캔 중심이 link1 앞 0.25 m)
+CAM_STOP_DIST = 0.20         # m
+CAM_STOP_TOL = 0.02          # m
+APPROACH_YAW_TOL = math.radians(4.0)
+APPROACH_YAW_RESUME = math.radians(8.0)
 DET_MAX_AGE = 0.5           # 이보다 오래된 검출은 안 씀 (s)
 BACKOFF_DIST = 0.30          # 후진 거리 (m)
 BACKOFF_SPEED = 0.08         # m/s
@@ -143,12 +157,19 @@ class Mission(Node):
         pt = do_transform_point(msg, tf).point
         yaw = math.atan2(pt.y, pt.x)
         now = time.monotonic()
-        self.dets = [d for d in self.dets if now - d[0] < 2.0]
-        self.dets.append((now, (pt.x + CAN_RADIUS * math.cos(yaw), pt.y + CAN_RADIUS * math.sin(yaw), pt.z)))
+        self.dets = [d for d in self.dets if now - d[0] < 2.0]   # (시각, link1 기준 캔 중심, 카메라 거리)
+        cam_d = msg.point.z if "optical" in msg.header.frame_id else math.sqrt(
+            msg.point.x ** 2 + msg.point.y ** 2 + msg.point.z ** 2)   # 카메라 → 캔 앞면 거리
+        self.dets.append((now, (pt.x + CAN_RADIUS * math.cos(yaw), pt.y + CAN_RADIUS * math.sin(yaw), pt.z),
+                          cam_d))
 
     def fresh(self, max_age=DET_MAX_AGE):
         now = time.monotonic()
-        return [p for t, p in self.dets if now - t <= max_age]
+        return [d[1] for d in self.dets if now - d[0] <= max_age]
+
+    def fresh_cam(self, max_age=DET_MAX_AGE):
+        now = time.monotonic()
+        return [d[2] for d in self.dets if now - d[0] <= max_age]
 
     def log(self, text):
         print(f"[{time.strftime('%H:%M:%S')}] {text}", flush=True)
@@ -285,16 +306,13 @@ class Mission(Node):
         return False, "캔을 찾지 못함"
 
     def step_approach(self):
-        """캔을 보면서 회전 → 직진/후진 (omx_cola_grasp.approach, 실기 검증된 로직)."""
-        if ApproachParams is None:
-            return False, "omx_cola_grasp 패키지를 못 찾음 (source ~/turtlebot3_ws/install/setup.bash)"
-        p = ApproachParams(target_x=0.25, x_tol=0.02, yaw_tol=math.radians(4.0), max_lin=0.05, max_ang=0.3)
+        """캔을 보면서 정면으로 돌고 → 카메라에서 캔까지 CAM_STOP_DIST(0.20 m) 남을 때까지 직진(가까우면 후진)."""
         end = time.monotonic() + APPROACH_TIMEOUT
-        rotating, lost_since = True, None
+        rotating, lost_since, good_since = True, None, None
         try:
             while time.monotonic() < end:
                 spin_for(self, 0.1)
-                pts = self.fresh()[-3:]
+                pts, cams = self.fresh()[-3:], self.fresh_cam()[-3:]
                 if not pts:
                     self.cmd_pub.publish(Twist())          # 안 보이면 멈추고 기다림
                     lost_since = lost_since or time.monotonic()
@@ -302,12 +320,29 @@ class Mission(Node):
                         return False, "접근 중 캔을 놓침"
                     continue
                 lost_since = None
-                x, y, _ = median_point(pts)
-                v, w, done, rotating = approach_cmd(x, y, p, rotating)
-                if done:
-                    return True, f"접근 완료: 캔 중심 link1 앞 {x:.3f} m, 옆 {y:+.3f} m"
+                x, y = median_point(pts)[:2]
+                cam_d = sorted(cams)[len(cams) // 2]
+                yaw_err = math.atan2(y, x)                   # link1 기준 캔 방향 (0 = 정면)
+                d_err = cam_d - CAM_STOP_DIST
+                if rotating and abs(yaw_err) <= APPROACH_YAW_TOL:
+                    rotating = False
+                elif not rotating and abs(yaw_err) > APPROACH_YAW_RESUME:
+                    rotating = True
                 cmd = Twist()
-                cmd.linear.x, cmd.angular.z = float(v), float(w)
+                if rotating:
+                    w = max(-0.3, min(0.3, 1.5 * yaw_err))
+                    cmd.angular.z = math.copysign(max(0.05, abs(w)), w)
+                    good_since = None
+                elif abs(d_err) > CAM_STOP_TOL:
+                    v = max(-0.04, min(0.05, 0.8 * d_err))
+                    cmd.linear.x = math.copysign(max(0.01, abs(v)), v)
+                    cmd.angular.z = max(-0.3, min(0.3, 1.5 * yaw_err))
+                    good_since = None
+                else:
+                    good_since = good_since or time.monotonic()
+                    if time.monotonic() - good_since > 0.5:       # 0.5초 유지되면 완료
+                        return True, (f"접근 완료: 카메라 → 캔 {cam_d:.3f} m (목표 {CAM_STOP_DIST:.2f}), "
+                                      f"캔 중심 link1 앞 {x:.3f} m, 옆 {y:+.3f} m")
                 self.cmd_pub.publish(cmd)
             return False, "접근 시간 초과"
         finally:
@@ -325,6 +360,48 @@ class Mission(Node):
             if abs(a) <= math.radians(25) and math.isfinite(r) and REAR_SELF < r < best:
                 best = r
         return best
+
+    def front_min(self):
+        sc = self.scan
+        if sc is None:
+            return None
+        best = float("inf")
+        for i, r in enumerate(sc.ranges):
+            a = math.atan2(math.sin(sc.angle_min + i * sc.angle_increment), math.cos(sc.angle_min + i * sc.angle_increment))
+            if abs(a) <= math.radians(20) and math.isfinite(r) and FRONT_SELF < r < best:
+                best = r
+        return best
+
+    def creep(self, dist):
+        """앞쪽 라이다를 보면서 천천히 직진 (odom 거리). 앞에 물체가 가까우면 멈춤."""
+        spin_for(self, 0.3)
+        if self.odom is None:
+            return "odom 없음 → 직진 생략"
+        p0 = self.odom.pose.pose.position
+        t0 = time.monotonic()
+        cmd = Twist()
+        cmd.linear.x = CREEP_SPEED
+        try:
+            while time.monotonic() - t0 < dist / CREEP_SPEED * 2 + 3:
+                p = self.odom.pose.pose.position
+                d = math.hypot(p.x - p0.x, p.y - p0.y)
+                if d >= dist:
+                    return f"{d:.2f} m 더 직진"
+                fm = self.front_min()
+                if fm is not None and fm < FRONT_CLEAR:
+                    return f"앞 {fm:.2f} m 에 물체 → {d:.2f} m 에서 직진 멈춤"
+                self.cmd_pub.publish(cmd)
+                spin_for(self, 0.05)
+            return "직진 시간 초과"
+        finally:
+            self.stop_base()
+
+    def go_waypoint(self, name):
+        ok, msg = self.nav_to(name)
+        if ok and CREEP_AFTER.get(name):
+            self.log(f"  {name} 대기점에서 앞쪽 라이다 확인하며 {CREEP_AFTER[name]:.2f} m 직진")
+            msg = f"{msg}, {self.creep(CREEP_AFTER[name])}"
+        return ok, msg
 
     def step_backoff(self):
         spin_for(self, 0.3)
@@ -381,7 +458,7 @@ class Mission(Node):
     def run_step(self, step):
         return {
             "init": self.step_init,
-            "go_trash": lambda: self.nav_to("TRASH"),
+            "go_trash": lambda: self.go_waypoint("TRASH"),
             "look": lambda: self.call("/arm/look"),
             "detect": self.step_detect,
             "approach": self.step_approach,

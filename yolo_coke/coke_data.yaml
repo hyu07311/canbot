@@ -1,0 +1,7 @@
+# 학습용 (원본 data.yaml 의 상대 경로가 이 폴더 기준으로 안 맞아서 절대 경로로)
+path: ~/yolo/coca cola.v1i.yolo26   # Roboflow "coca cola v1" (MIT) 압축 해제 위치에 맞게 수정
+train: train/images
+val: valid/images
+test: test/images
+nc: 1
+names: ['Coca-Cola']

@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# 터틀봇 쓰레기 수거 시연 시작 (Orin 모니터의 데스크톱 터미널에서 실행)
+#
+#   ~/nav2_start            실제 시연: 쓰레기 집기 → 쓰레기통에 버리기 → 출발점 복귀 (demo.sh)
+#   ~/nav2_start drive      주행만: START → TRASH → BIN (팔 · 카메라 없이, nav_mission.sh)
+#   ~/nav2_start sim        시뮬레이션: 하드웨어 없이 시연 전체 점검 (sim_demo.sh)
+#   ~/nav2_start go_bin align drop    실제 시연 중 원하는 단계만 (단계 목록: ~/nav2_start list)
+#
+# 켜기 전에: 배터리 ON → OpenCR RESET, 로봇을 START 자리 · 방향에 두기, 팔 주변 비우기
+# 끝내기: Ctrl+C (이동 취소 · 정지 · 팔 접기 → 전부 정상 종료)
+source ~/slam_nav2/env.sh >/dev/null 2>&1
+MISSION_DIR="$HOME/turtlebot/aruco/turtlebot3_mission"
+MODE="${1:-demo}"
+
+check_robot() {   # 배터리 전압 · OpenCR 확인 (bringup 전이라 포트를 잠깐 읽기만 함)
+  local out v
+  out=$(timeout 15 ros2 run omx_cola_grasp arm_status 2>&1 | grep -E "배터리|토크")
+  v=$(echo "$out" | grep -oE "배터리: [0-9.]+" | grep -oE "[0-9.]+$")
+  if [ -z "$v" ]; then
+    echo "✗ OpenCR 에 연결할 수 없음 → USB 연결 · 배터리 ON · OpenCR RESET 확인"; exit 1
+  fi
+  echo "배터리 $v V"
+  if awk "BEGIN{exit !($v < 5)}"; then
+    echo "✗ 모터 전원이 없음 (배터리 꺼짐) → 배터리 ON 후 OpenCR RESET"; exit 1
+  elif awk "BEGIN{exit !($v < 11.3)}"; then
+    echo "⚠ 배터리가 낮음 ($v V). 모터가 힘을 쓸 때 전압이 떨어져 통신이 끊길 수 있음 → 충전 권장"
+    read -r -p "그래도 계속할까요? [y/N] " a; [[ "$a" =~ ^[yY] ]] || exit 1
+  fi
+  # OpenCR 은 켜질 때 한 번만 모터를 찾는다 → 모터 전원보다 OpenCR 이 먼저 켜졌으면 '연결 안 됨'으로 남음
+  local conn
+  conn=$(python3 - <<'PY' 2>/dev/null
+import time
+from dynamixel_sdk import PortHandler, PacketHandler
+p = PortHandler('/dev/ttyACM0'); p.openPort(); p.setBaudRate(1000000); h = PacketHandler(2.0)
+def rd(a):
+    for _ in range(5):
+        p.clearPort(); d, r, _ = h.readTxRx(p, 200, a, 1); time.sleep(0.03)
+        if r == 0 and len(d) == 1:
+            return d[0]
+    return -1
+print(rd(16), rd(148))   # 팔 연결, 바퀴 연결
+p.closePort()
+PY
+)
+  if [ "$conn" != "1 1" ]; then
+    echo "✗ OpenCR 이 모터를 인식하지 못함 (팔·바퀴 연결: ${conn:-읽기 실패})"
+    echo "  → 전원이 켜진 상태에서 OpenCR RESET 버튼을 누른 뒤 다시 실행하세요"
+    echo "    (OpenCR 은 켜질 때만 모터를 찾음: 외부 전원 · 배터리를 나중에 켰으면 RESET 필요)"
+    exit 1
+  fi
+  echo "모터 인식 OK (팔 · 바퀴)"
+}
+
+case "$MODE" in
+  sim)
+    exec ~/slam_nav2/sim/sim_demo.sh "${@:2}" ;;
+  drive)
+    check_robot; exec ~/slam_nav2/nav_mission.sh "${@:2}" ;;
+  list|-h|--help|help)
+    sed -n 2,9p "$0"; echo; python3 "$MISSION_DIR/mission_node.py" --list | sed -n '/^  init/,$p' ;;
+  demo)
+    check_robot; exec ~/slam_nav2/demo.sh ;;
+  *)
+    check_robot; exec ~/slam_nav2/demo.sh "$@" ;;   # 단계 이름들
+esac

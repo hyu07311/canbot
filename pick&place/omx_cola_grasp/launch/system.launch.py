@@ -29,8 +29,8 @@ def inc(pkg, name, args=None, cond=None):
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('rviz', default_value='true'),
-        DeclareLaunchArgument('model_path', default_value='/home/orin/yolo/yolo26n.engine'),
-        DeclareLaunchArgument('target_class', default_value='cup,bottle'),
+        DeclareLaunchArgument('model_path', default_value='/home/orin/yolo/coke_yolo26n.engine'),   # 2026-11-29 코카콜라 전용 학습 모델
+        DeclareLaunchArgument('target_class', default_value='Coca-Cola'),
         DeclareLaunchArgument('conf_threshold', default_value='0.25'),
         DeclareLaunchArgument('mission', default_value='false', description='팀 시연 미션용 토픽 연결'),
         SetEnvironmentVariable('YOLO_OFFLINE', '1'),

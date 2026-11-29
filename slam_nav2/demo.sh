@@ -37,5 +37,5 @@ wait_srv /arm/look 60 && wait_srv /bin_aligner/align 20 || exit 1
 timeout 60 bash -c 'until ros2 action list 2>/dev/null | grep -q "^/move_action"; do sleep 1; done' || { echo "  ✗ MoveIt(move_group) 안 뜸"; exit 1; }
 echo
 read -r -p "준비 완료. 로봇이 START 자리에 있으면 Enter → 시나리오 시작 (중단: Ctrl+C) " _
-python3 "$MISSION_DIR/mission_node.py" "$@"
+python3 "$MISSION_DIR/mission_node.py" "$@" 2>&1 | tee -i "$LOG/mission.log"   # 진행 기록을 로그로도 남김 (-i: Ctrl+C 때 tee 가 먼저 죽지 않게 → 안전 정지 출력 유지)
 read -r -p "끝. Enter 를 누르면 전부 종료합니다 (팔을 접고 토크 OFF) " _

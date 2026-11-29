@@ -144,8 +144,10 @@ class ArmMover:
 class SceneMeasurer:
     """컬러/정렬 뎁스/카메라 정보 구독 + TF. 모든 결과는 link1 기준 [m]."""
 
-    def __init__(self, node, model_path='/home/orin/yolo/yolo26n.engine', camera='/camera/d435i',
-                 optical='d435i_color_optical_frame', base='link1'):
+    # 2026-11-29: 캔은 코카콜라 전용 학습 모델(1종 'Coca-Cola'), 흰 받침대는 COCO 기본 모델(toilet/vase/...)로 찾는다
+    def __init__(self, node, model_path='/home/orin/yolo/coke_yolo26n.engine', camera='/camera/d435i',
+                 optical='d435i_color_optical_frame', base='link1',
+                 stand_model_path='/home/orin/yolo/yolo26n.engine'):
         import rclpy
         import tf2_ros
         from cv_bridge import CvBridge
@@ -162,10 +164,15 @@ class SceneMeasurer:
         self.tfb = tf2_ros.Buffer()
         self.tfl = tf2_ros.TransformListener(self.tfb, node)
         self.model_path, self.model = model_path, None
+        self.stand_model_path, self.stand_model = stand_model_path, None
 
-    def _yolo(self):
+    def _yolo(self, stand=False):
+        from ultralytics import YOLO
+        if stand:
+            if self.stand_model is None:
+                self.stand_model = YOLO(self.stand_model_path, task='detect')
+            return self.stand_model
         if self.model is None:
-            from ultralytics import YOLO
             self.model = YOLO(self.model_path, task='detect')
         return self.model
 
@@ -195,12 +202,12 @@ class SceneMeasurer:
         fx, cx, fy, cy = k[0], k[2], k[4], k[5]
         return Rm @ np.array([(u - cx) * d / fx, (v - cy) * d / fy, d]) + tv
 
-    def detect(self, img, classes, conf=0.2):
-        r = self._yolo()(img, conf=conf, verbose=False)[0]
+    def detect(self, img, classes, conf=0.2, stand=False):
+        r = self._yolo(stand)(img, conf=conf, verbose=False)[0]
         return [(r.names[int(b.cls)], float(b.conf), [int(v) for v in b.xyxy[0]]) for b in r.boxes
                 if r.names[int(b.cls)] in classes]
 
-    def measure_can(self, classes=('cup', 'bottle'), percentile=0.15, conf=0.12, tries=10):
+    def measure_can(self, classes=('Coca-Cola',), percentile=0.15, conf=0.25, tries=10):
         """가장 가까운 캔: 앞면 중심점과 윗면 높이. 반환 dict(front=xyz, top_z, depth, bbox)
         기본 COCO 모델은 캔(특히 검은 펩시캔)을 cup 0.1~0.3 으로 들쭉날쭉 봄 -> 낮은 기준 + 여러 프레임 재시도."""
         from omx_cola_grasp.depth_utils import robust_depth
@@ -227,7 +234,7 @@ class SceneMeasurer:
         bbox 를 못 찾으면 화면 전체의 흰 점 사용 (link1 에서 0.5 m 이내)."""
         import cv2
         img, d, k, Rm, tv = self.frames()
-        boxes = self.detect(img, classes)
+        boxes = self.detect(img, classes, stand=True)
         roi = np.zeros(d.shape, bool)
         if boxes:
             _, _, (x1, y1, x2, y2) = max(boxes, key=lambda b: b[1])

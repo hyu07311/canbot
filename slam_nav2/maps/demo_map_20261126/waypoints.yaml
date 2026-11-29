@@ -1,0 +1,4 @@
+# drive.py 로 기록 (map 좌표, yaw 는 도). START 출발점 / TRASH 쓰레기 집는 곳 / BIN 쓰레기통 앞
+- {name: START, x: 0.005, y: 0.0, yaw: 0.0}
+- {name: TRASH, x: 3.144, y: 0.43, yaw: 1.0}
+- {name: BIN, x: 1.661, y: 1.576, yaw: 89.6}

@@ -1,0 +1,10 @@
+Ultralytics 8.4.215 🚀 Python-3.10.12 torch-2.5.0a0+872d972e41.nv24.08 CUDA:0 (Orin, 7620MiB)
+PyTorch: starting from 'best.pt' with input shape (1, 3, 640, 640) BCHW and output shape(s) (1, 5, 8400) (5.2 MB)
+ONNX: starting export with onnx 1.23.2 opset 18...
+ONNX: slimming with onnxslim 0.1.99...
+ONNX: export success ✅ 4.3s, saved as 'best.onnx' (9.4 MB)
+TensorRT: starting export with TensorRT 10.3.0...
+TensorRT: input "images" with shape(1, 3, 640, 640) DataType.FLOAT
+TensorRT: output "output0" with shape(1, 5, 8400) DataType.FLOAT
+TensorRT: building FP16 engine as best.engine
+TensorRT: export success ✅ 520.0s, saved as 'best.engine' (7.9 MB)
