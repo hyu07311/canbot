@@ -7,6 +7,12 @@ PC에서 TurtleBot3(waffle_pi, LDS-03)로 검증한 SLAM·Nav2·웨이포인트 
 라즈베리파이는 고장으로 빠졌다 (2026-11-26) → ArUco 를 쓰는 파일(`slam_aruco.sh`, `nav2_aruco.sh`, `save_all.sh`,
 `headless_map.sh`)은 쓰지 않는다. 시연 장소는 미리 맵핑해 두고 시연 때는 Nav2만 쓴다.
 
+## 시뮬레이션 (하드웨어 없이 시연 전체 점검)
+
+`~/slam_nav2/sim/sim_demo.sh` — demo.sh 와 같은 구성(Nav2 · MoveIt · grasp_node · arm_server · bin_lidar_aligner · mission_node 는 실제 코드)을
+가짜 하드웨어(`use_fake_hardware`) + 가상 세계(`sim/sim_world.py`: 저장한 지도로 라이다 광선 계산, TRASH 앞 캔 · BIN 앞 쓰레기통, 가짜 캔 검출)로 실행.
+`AUTO=1` 이면 Enter 없이 바로 시작. 2026-11-29: 실제 지도 · 웨이포인트로 14단계 전부 통과 (121 s).
+
 ## ★ 지금 쓰는 순서 (라이다만, Orin 하나)
 
 | 순서 | 명령 (Orin 모니터의 데스크톱 터미널에서) | 하는 일 |

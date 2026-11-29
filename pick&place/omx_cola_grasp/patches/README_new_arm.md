@@ -13,9 +13,11 @@
   `./opencr_ld_shell /dev/ttyACM0 115200 turtlebot3_manipulation.opencr 1`.
 
 ## 3. 드라이버 패치 `turtlebot3_manipulation_hardware_new_arm.patch`
-`cd ~/turtlebot3_ws/src/turtlebot3_manipulation/turtlebot3_manipulation_hardware && patch -p1 < 이파일` 후 colcon build.
+`cd ~/turtlebot3_ws/src/turtlebot3_manipulation/turtlebot3_manipulation_hardware && git apply -p1 이파일` (또는 patch -p1) 후 colcon build.
 - `opencr.cpp`: 관절 조립 오프셋(`~/.ros/omx_joint_offsets.yaml`) 읽기/쓰기 반영 + 종료 시 바로 토크 OFF(예전 shutdown 패치 포함)
-- `dynamixel_sdk_wrapper.cpp`: 요청 전 수신 버퍼 비우기, 실패 시 40 ms 뒤 비우기 (늦은 응답이 SDK writeTxRx 11바이트 스택 버퍼를 넘쳐 stack smashing 으로 죽던 문제)
+- `dynamixel_sdk_wrapper.cpp`: 요청 전 수신 버퍼 비우기 + **응답을 직접 수신**(넉넉한 힙 버퍼, 길이 상한 1100 · ID · CRC 검사, 50 ms 타임아웃).
+  SDK readTxRx/writeTxRx 는 패킷 머리의 길이값만큼 고정 버퍼에 써서, OpenCR 이 잠깐 멎으면(2026-11-27 배터리 주행 시작 순간) 늦은 응답으로 버퍼가 넘쳐 죽었다.
+  깨진 · 엉뚱한 패킷 20,000개 퍼징(ASan)에서 크래시 0, 실제 OpenCR 344바이트 읽기 500/500 성공(평균 1.2 ms).
 - `turtlebot3_manipulation_system.cpp`: 바뀐 명령만 전송(1초마다 강제 재전송), 하트비트 0.2초마다
 
 ## 4. 관절 오프셋 `omx_joint_offsets.yaml` → `~/.ros/`

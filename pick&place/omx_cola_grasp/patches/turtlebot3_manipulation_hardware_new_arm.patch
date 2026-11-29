@@ -1,7 +1,8 @@
-diff -ru a/src/dynamixel_sdk_wrapper.cpp b/src/dynamixel_sdk_wrapper.cpp
---- a/src/dynamixel_sdk_wrapper.cpp	2026-11-26 22:45:32.030932723 +0900
-+++ b/src/dynamixel_sdk_wrapper.cpp	2026-11-26 22:45:32.034932805 +0900
-@@ -14,6 +14,8 @@
+diff --git a/src/dynamixel_sdk_wrapper.cpp b/src/dynamixel_sdk_wrapper.cpp
+index 0e5793a..6bb8c2c 100644
+--- a/src/dynamixel_sdk_wrapper.cpp
++++ b/src/dynamixel_sdk_wrapper.cpp
+@@ -14,10 +14,14 @@
  //
  // Author: Darby Lim
  
@@ -10,7 +11,13 @@ diff -ru a/src/dynamixel_sdk_wrapper.cpp b/src/dynamixel_sdk_wrapper.cpp
  #include "turtlebot3_manipulation_hardware/dynamixel_sdk_wrapper.hpp"
  
  #include <iostream>
-@@ -38,6 +40,19 @@
+ #include <string>
++#include <vector>
++#include <algorithm>
+ 
+ namespace robotis
+ {
+@@ -38,6 +42,85 @@ inline void error_print(const char * log)
    std::cerr << "\033[1;31m[ERROR] [DynamixelSDKWrapper] " << log << "\033[0m" << std::endl;
  }
  
@@ -27,10 +34,76 @@ diff -ru a/src/dynamixel_sdk_wrapper.cpp b/src/dynamixel_sdk_wrapper.cpp
 +  port->clearPort();
 +}
 +
++
++// [local change 2026-11-29] 응답 수신을 직접 처리: SDK 의 readTxRx/writeTxRx 는 고정 크기 버퍼(쓰기 11바이트
++// 스택, 읽기 length+11)에 '패킷 머리의 길이값'만큼 읽어 넣어서, OpenCR 이 잠깐 멎었다가 늦은/깨진 응답이
++// 섞이면 버퍼가 넘쳐 프로세스가 죽었다 (2026-11-27 실주행 중 stack smashing). → 전송만 SDK 로 하고,
++// 응답은 넉넉한 힙 버퍼에 받아 길이 상한 · ID · CRC 를 검사한 뒤에만 쓴다.
++static uint16_t dxl_crc(const uint8_t * data, size_t n)
++{
++  uint16_t acc = 0;
++  for (size_t i = 0; i < n; i++) {
++    acc ^= static_cast<uint16_t>(data[i]) << 8;
++    for (int b = 0; b < 8; b++) {
++      acc = (acc & 0x8000) ? static_cast<uint16_t>((acc << 1) ^ 0x8005) : static_cast<uint16_t>(acc << 1);
++    }
++  }
++  return acc;
++}
++
++// 상태 패킷 1개 수신. 성공하면 COMM_SUCCESS, params 에 (스터핑 푼) 데이터, error 에 오류 바이트
++static int receive_status(
++  dynamixel::PortHandler * port, uint8_t id, std::vector<uint8_t> & params, uint8_t * error,
++  double timeout_ms)
++{
++  static constexpr size_t MAX_PKT = 1100;            // OpenCR 전체 컨트롤 테이블(344) 보다 넉넉히
++  struct Release {                                   // SDK 의 '포트 사용 중' 표시는 SDK rxPacket 이 풀어 주므로 여기서 직접 해제
++    dynamixel::PortHandler * p;
++    ~Release() {p->is_using_ = false;}
++  } release{port};
++  std::vector<uint8_t> buf;
++  buf.reserve(MAX_PKT * 2);
++  uint8_t tmp[256];
++  port->setPacketTimeout(timeout_ms);
++  while (true) {
++    int n = port->readPort(tmp, sizeof(tmp));
++    if (n > 0) {buf.insert(buf.end(), tmp, tmp + n);}
++    // 머리(FF FF FD 00) 찾기
++    size_t h = 0;
++    while (h + 4 <= buf.size() &&
++      !(buf[h] == 0xFF && buf[h + 1] == 0xFF && buf[h + 2] == 0xFD && buf[h + 3] == 0x00)) {h++;}
++    if (h > 0) {buf.erase(buf.begin(), buf.begin() + std::min(h, buf.size()));}
++    if (buf.size() >= 7) {
++      size_t len = buf[5] | (buf[6] << 8);
++      if (len < 4 || len > MAX_PKT) {               // 깨진 길이 → 이 머리 버리고 다음 머리 찾기
++        buf.erase(buf.begin());
++        continue;
++      }
++      if (buf.size() >= 7 + len) {
++        const uint16_t crc = buf[5 + len] | (buf[6 + len] << 8);
++        if (dxl_crc(buf.data(), 5 + len) != crc || buf[7] != 0x55 || buf[4] != id) {
++          buf.erase(buf.begin());                   // 다른 패킷 · 깨진 패킷 → 버림
++          continue;
++        }
++        *error = buf[8];
++        params.clear();
++        for (size_t i = 9; i < 5 + len; i++) {      // 바이트 스터핑(FF FF FD FD → FF FF FD) 풀기
++          params.push_back(buf[i]);
++          if (params.size() >= 3 && buf[i] == 0xFD && i + 1 < 5 + len && buf[i + 1] == 0xFD &&
++            params[params.size() - 2] == 0xFF && params[params.size() - 3] == 0xFF) {i++;}
++        }
++        return COMM_SUCCESS;
++      }
++    }
++    if (port->isPacketTimeout()) {return COMM_RX_TIMEOUT;}
++    if (n <= 0) {std::this_thread::sleep_for(std::chrono::microseconds(200));}
++  }
++}
++
  bool DynamixelSDKWrapper::open_port(const std::string & usb_port)
  {
    port_handler_ = dynamixel::PortHandler::getPortHandler(usb_port.c_str());
-@@ -58,9 +73,11 @@
+@@ -58,9 +141,11 @@ uint16_t DynamixelSDKWrapper::ping()
    uint8_t dxl_error = 0;
  
    uint16_t model_number = 0;
@@ -42,35 +115,51 @@ diff -ru a/src/dynamixel_sdk_wrapper.cpp b/src/dynamixel_sdk_wrapper.cpp
      error_print(packet_handler_->getTxRxResult(dxl_comm_result));
    } else if (dxl_error != 0) {
      error_print(packet_handler_->getRxPacketError(dxl_error));
-@@ -79,10 +96,12 @@
+@@ -79,10 +164,20 @@ bool DynamixelSDKWrapper::read(
    int32_t dxl_comm_result = COMM_RX_FAIL;
    uint8_t dxl_error = 0;
  
+-  dxl_comm_result = packet_handler_->readTxRx(
+-    port_handler_, id_, address, length, data, &dxl_error);
 +  drain_port(port_handler_, false);
-   dxl_comm_result = packet_handler_->readTxRx(
-     port_handler_, id_, address, length, data, &dxl_error);
++  dxl_comm_result = packet_handler_->readTx(port_handler_, id_, address, length);
++  if (dxl_comm_result == COMM_SUCCESS) {
++    std::vector<uint8_t> params;
++    dxl_comm_result = receive_status(port_handler_, id_, params, &dxl_error, 50.0);
++    if (dxl_comm_result == COMM_SUCCESS && params.size() != length) {
++      dxl_comm_result = COMM_RX_CORRUPT;            // 길이가 다른 응답(다른 요청의 늦은 응답) → 쓰지 않음
++    } else if (dxl_comm_result == COMM_SUCCESS) {
++      std::copy(params.begin(), params.end(), data);
++    }
++  }
  
    if (dxl_comm_result != COMM_SUCCESS) {
 +    drain_port(port_handler_, true);
      error_print(packet_handler_->getTxRxResult(dxl_comm_result));
      return false;
    } else if (dxl_error != 0) {
-@@ -111,10 +130,12 @@
+@@ -111,10 +206,15 @@ bool DynamixelSDKWrapper::write(
    int32_t dxl_comm_result = COMM_RX_FAIL;
    uint8_t dxl_error = 0;
  
+-  dxl_comm_result = packet_handler_->writeTxRx(
+-    port_handler_, id_, address, length, data, &dxl_error);
 +  drain_port(port_handler_, false);
-   dxl_comm_result = packet_handler_->writeTxRx(
-     port_handler_, id_, address, length, data, &dxl_error);
++  dxl_comm_result = packet_handler_->writeTxOnly(port_handler_, id_, address, length, data);
++  if (dxl_comm_result == COMM_SUCCESS) {
++    std::vector<uint8_t> params;
++    dxl_comm_result = receive_status(port_handler_, id_, params, &dxl_error, 50.0);
++  }
  
    if (dxl_comm_result != COMM_SUCCESS) {
 +    drain_port(port_handler_, true);
      error_print(packet_handler_->getTxRxResult(dxl_comm_result));
      return false;
    } else if (dxl_error != 0) {
-diff -ru a/src/opencr.cpp b/src/opencr.cpp
---- a/src/opencr.cpp	2026-11-26 22:45:32.026932640 +0900
-+++ b/src/opencr.cpp	2026-11-26 22:45:32.034932805 +0900
+diff --git a/src/opencr.cpp b/src/opencr.cpp
+index 97608a0..7a7d4c3 100644
+--- a/src/opencr.cpp
++++ b/src/opencr.cpp
 @@ -21,6 +21,10 @@
  #include <memory>
  #include <string>
@@ -82,7 +171,7 @@ diff -ru a/src/opencr.cpp b/src/opencr.cpp
  
  namespace robotis
  {
-@@ -35,14 +39,9 @@
+@@ -35,14 +39,9 @@ OpenCR::~OpenCR()
  {
    send_heartbeat(1);
  
@@ -100,7 +189,7 @@ diff -ru a/src/opencr.cpp b/src/opencr.cpp
    joints_torque(opencr::OFF);
    wheels_torque(opencr::OFF);
  }
-@@ -293,6 +292,34 @@
+@@ -293,6 +292,40 @@ inline double convert_tick_to_radian(
    return radian;
  }
  
@@ -132,33 +221,43 @@ diff -ru a/src/opencr.cpp b/src/opencr.cpp
 +  return off;
 +}
 +
++static int32_t wrap_tick(int32_t t)
++{
++  t %= opencr::joints::MAX_TICK;
++  return t < 0 ? t + opencr::joints::MAX_TICK : t;
++}
++
  std::array<double, 4> OpenCR::get_joint_positions()
  {
    std::array<double, 4> positions = {0.0, 0.0, 0.0, 0.0};
-@@ -312,9 +339,10 @@
+@@ -312,9 +345,13 @@ std::array<double, 4> OpenCR::get_joint_positions()
        opencr_control_table.present_position_joint_4.length),
    };
  
 +  const auto off = joint_tick_offsets();
    for (uint8_t i = 0; i < ticks.size(); i++) {
++    // [local change 2026-11-26] 오프셋을 더한 틱을 한 바퀴(0~4095) 안으로 감싼다. j1 오프셋(-2043)이
++    // 모터 0/4095 경계에 걸려, 모터가 경계를 살짝 넘은 채 켜지면 관절각이 -2π 로 읽혀 대기 자세로
++    // 갈 때 j1 이 한 바퀴 돌았다.
      positions[i] = convert_tick_to_radian(
 -      ticks[i],
-+      ticks[i] + off[i],
++      wrap_tick(ticks[i] + off[i]),
        opencr::joints::MAX_TICK,
        opencr::joints::MIN_TICK,
        opencr::joints::MAX_RADIAN,
-@@ -408,6 +436,7 @@
+@@ -408,6 +445,7 @@ bool OpenCR::set_joint_positions(const std::vector<double> & radians)
        opencr::joints::MIN_TICK,
        opencr::joints::MAX_RADIAN,
        opencr::joints::MIN_RADIAN);
-+    tick[i] -= joint_tick_offsets()[i];
++    tick[i] = wrap_tick(tick[i] - joint_tick_offsets()[i]);  // 모터 목표 틱도 0~4095 안으로
    }
  
    bool comm_result = set_joints_variables(
-diff -ru a/src/turtlebot3_manipulation_system.cpp b/src/turtlebot3_manipulation_system.cpp
---- a/src/turtlebot3_manipulation_system.cpp	2026-11-26 22:45:32.034932805 +0900
-+++ b/src/turtlebot3_manipulation_system.cpp	2026-11-26 22:45:32.034932805 +0900
-@@ -273,19 +273,54 @@
+diff --git a/src/turtlebot3_manipulation_system.cpp b/src/turtlebot3_manipulation_system.cpp
+index 46f03dc..de2da1d 100644
+--- a/src/turtlebot3_manipulation_system.cpp
++++ b/src/turtlebot3_manipulation_system.cpp
+@@ -273,19 +273,54 @@ hardware_interface::return_type TurtleBot3ManipulationSystemHardware::read(
  hardware_interface::return_type TurtleBot3ManipulationSystemHardware::write(
    const rclcpp::Time & /*time*/, const rclcpp::Duration & /*period*/)
  {
@@ -180,17 +279,15 @@ diff -ru a/src/turtlebot3_manipulation_system.cpp b/src/turtlebot3_manipulation_
 +      for (size_t i = 0; i < a.size(); i++) {if (std::fabs(a[i] - b[i]) > tol) {return true;}}
 +      return false;
 +    };
- 
--  if (opencr_->set_wheel_velocities(dxl_wheel_commands_) == false) {
--    RCLCPP_ERROR(logger, "Can't control wheels");
++
 +  RCLCPP_INFO_ONCE(logger, "Start to write wheels and manipulator commands (send-on-change)");
 +  if (older(last_hb, 200)) {
 +    opencr_->send_heartbeat(heartbeat_++);
 +    last_hb = now;
-   }
++  }
  
--  if (opencr_->set_joint_positions(dxl_joint_commands_) == false) {
--    RCLCPP_ERROR(logger, "Can't control joints");
+-  if (opencr_->set_wheel_velocities(dxl_wheel_commands_) == false) {
+-    RCLCPP_ERROR(logger, "Can't control wheels");
 +  if (differs(dxl_wheel_commands_, sent_wheel, 1e-4) || older(last_wheel, 1000)) {
 +    if (opencr_->set_wheel_velocities(dxl_wheel_commands_) == false) {
 +      RCLCPP_ERROR(logger, "Can't control wheels");
@@ -200,8 +297,8 @@ diff -ru a/src/turtlebot3_manipulation_system.cpp b/src/turtlebot3_manipulation_
 +    }
    }
  
--  if (opencr_->set_gripper_position(dxl_gripper_commands_[0]) == false) {
--    RCLCPP_ERROR(logger, "Can't control gripper");
+-  if (opencr_->set_joint_positions(dxl_joint_commands_) == false) {
+-    RCLCPP_ERROR(logger, "Can't control joints");
 +  if (differs(dxl_joint_commands_, sent_joint, 1e-4) || older(last_joint, 1000)) {
 +    if (opencr_->set_joint_positions(dxl_joint_commands_) == false) {
 +      RCLCPP_ERROR(logger, "Can't control joints");
@@ -209,8 +306,10 @@ diff -ru a/src/turtlebot3_manipulation_system.cpp b/src/turtlebot3_manipulation_
 +      sent_joint = dxl_joint_commands_;
 +      last_joint = now;
 +    }
-+  }
-+
+   }
+ 
+-  if (opencr_->set_gripper_position(dxl_gripper_commands_[0]) == false) {
+-    RCLCPP_ERROR(logger, "Can't control gripper");
 +  if (std::fabs(dxl_gripper_commands_[0] - sent_grip) > 1e-5 || older(last_grip, 1000)) {
 +    if (opencr_->set_gripper_position(dxl_gripper_commands_[0]) == false) {
 +      RCLCPP_ERROR(logger, "Can't control gripper");

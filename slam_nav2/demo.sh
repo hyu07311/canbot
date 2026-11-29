@@ -29,7 +29,11 @@ start arm_server python3 "$MISSION_DIR/arm_server.py"
 start bin_aligner python3 "$MISSION_DIR/bin_lidar_aligner.py"
 echo "5/6 RViz";             start_rviz "$D/rviz/nav_waypoints.rviz"
 echo "6/6 준비 확인"
-wait_srv /navigate_to_pose/_action 60 && wait_srv /arm/look 60 && wait_srv /bin_aligner/align 20 || exit 1
+# Nav2 주행 부분(경로 계획 · 제어)은 초기 위치가 들어와야 켜진다 → 여기서는 AMCL 까지만 확인하고,
+# 초기 위치는 mission_node 의 init 단계가 START 로 넣은 뒤 Nav2 가 켜질 때까지 기다린다.
+timeout 90 bash -c 'until ros2 lifecycle get /amcl 2>/dev/null | grep -q "^active"; do sleep 1; done' \
+  || { echo "  ✗ AMCL 이 90초 안에 안 켜짐 → $LOG/nav2.log"; exit 1; }
+wait_srv /arm/look 60 && wait_srv /bin_aligner/align 20 || exit 1
 timeout 60 bash -c 'until ros2 action list 2>/dev/null | grep -q "^/move_action"; do sleep 1; done' || { echo "  ✗ MoveIt(move_group) 안 뜸"; exit 1; }
 echo
 read -r -p "준비 완료. 로봇이 START 자리에 있으면 Enter → 시나리오 시작 (중단: Ctrl+C) " _

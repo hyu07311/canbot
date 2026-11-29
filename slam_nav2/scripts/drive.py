@@ -4,10 +4,10 @@
   python3 ~/slam_nav2/scripts/drive.py            (map_drive.sh / nav_drive.sh 가 자동으로 실행)
 
 운전 (누르면 그 속도로 계속 감 — 꾹 누를 필요 없음)
-  w / x   : 전진 / 후진  (한 번 더 누르면 한 단계 빨라짐)
-  a / d   : 왼쪽 / 오른쪽 회전 (한 번 더 누르면 빨라짐, 전진 중이면 곡선 주행)
+  w / x   : 전진 / 후진  (여러 번 눌러도 속도는 그대로 — 일정한 속도가 맵핑에 좋음)
+  a / d   : 왼쪽 / 오른쪽 회전 (일정한 속도, 전진 중이면 곡선 주행)
   s, 스페이스 : 정지
-  1 2 3   : 최고 속도 단계 (느림 / 보통 / 빠름) — 기본 3
+  1 2 3   : 속도 단계 (느림 / 보통 / 빠름) — 기본 2
 웨이포인트 (로봇을 원하는 위치 · 방향에 세운 뒤)
   h : START (출발점)    t : TRASH (쓰레기 집는 곳)    b : BIN (쓰레기통 앞)
   p : 지금 위치 보기
@@ -42,8 +42,9 @@ WP_FILE = os.path.join(SLAM_DIR, "waypoints.yaml")
 WP_KEYS = {"h": "START", "t": "TRASH", "b": "BIN"}
 
 # 와플파이 최대 0.26 m/s, 1.82 rad/s. 팔이 위에 있어 급가속은 피함
-LEVELS = {"1": (0.10, 0.6), "2": (0.18, 0.9), "3": (0.26, 1.3)}   # (최고 직진, 최고 회전)
-STEPS = 3                 # 최고 속도까지 몇 번 누르는지
+# [2026-11-26] 누를 때마다 빨라지던 방식 → 단계별 고정 속도. 회전은 SLAM 이 약해서 느리게
+LEVELS = {"1": (0.10, 0.35), "2": (0.15, 0.5), "3": (0.22, 0.7)}   # (직진 m/s, 회전 rad/s)
+STEPS = 1                 # w/x/a/d 는 한 번 누르면 그 단계 속도로 고정 (여러 번 눌러도 그대로)
 ACC_V, ACC_W = 0.5, 2.5   # 가속 제한 (m/s², rad/s²)
 RATE = 20.0
 
@@ -82,7 +83,7 @@ class Drive:
         self.pub = self.node.create_publisher(Twist, "/cmd_vel", 10)
         self.tf = Buffer()
         self.tfl = TransformListener(self.tf, self.node, spin_thread=True)
-        self.level = "3"
+        self.level = "2"
         self.nv = 0          # 직진 단계 (-STEPS..STEPS)
         self.nw = 0
         self.v = self.w = 0.0
@@ -110,7 +111,7 @@ class Drive:
             self.nv = self.nw = 0
         elif k in LEVELS:
             self.level = k
-            self.msg = f"속도 단계 {k} (최고 {LEVELS[k][0]:.2f} m/s)"
+            self.msg = f"속도 단계 {k} (직진 {LEVELS[k][0]:.2f} m/s, 회전 {LEVELS[k][1]:.2f} rad/s)"
         elif k in WP_KEYS:
             self.stop_now()
             p, err = self.pose()

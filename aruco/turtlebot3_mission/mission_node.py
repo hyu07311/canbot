@@ -28,7 +28,11 @@ import rclpy
 import yaml
 from action_msgs.msg import GoalStatus
 from geometry_msgs.msg import PointStamped, PoseWithCovarianceStamped, Twist
+from lifecycle_msgs.srv import GetState
 from nav2_msgs.action import NavigateToPose
+from nav_msgs.msg import Odometry
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import LaserScan
 from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
@@ -44,8 +48,8 @@ except ImportError:  # pragma: no cover
     ApproachParams = None
 
 WAYPOINTS = os.path.expanduser("~/slam_nav2/waypoints.yaml")
-STEPS = ["init", "go_trash", "look", "detect", "approach", "pick", "stow",
-         "go_bin", "align", "drop", "stow", "go_start"]
+STEPS = ["init", "go_trash", "look", "detect", "approach", "pick", "stow", "backoff",
+         "go_bin", "align", "drop", "stow", "backoff", "go_start"]
 STEP_INFO = {
     "init": "출발점(START) 초기 위치 설정 · Nav2 준비 확인",
     "go_trash": "Nav2: 쓰레기 집는 곳(TRASH)으로 이동",
@@ -54,6 +58,7 @@ STEP_INFO = {
     "approach": "캔을 보면서 천천히 접근 → 캔 중심이 link1 앞 약 0.25 m (팔이 닿는 거리)",
     "pick": "집기 (/grasp/pick), 실패 시 재인식 · 재접근 후 재시도",
     "stow": "팔 접기 (/arm/stow)",
+    "backoff": "물체(받침 · 쓰레기통)에서 천천히 후진 (뒤쪽 라이다 확인) — 붙은 채로 Nav2 를 시작하면 중단됨",
     "go_bin": "Nav2: 쓰레기통 앞(BIN)으로 이동",
     "align": "라이다로 쓰레기통 정렬 (/bin_aligner/align), 실패 시 BIN 재이동 후 재시도",
     "drop": "쓰레기통에 넣기 (/drop/place)",
@@ -62,6 +67,10 @@ STEP_INFO = {
 
 NAV_RETRIES = 1             # 이동 실패 시 재시도 횟수
 ARRIVAL_TOL = 0.40          # Nav2 성공 후 AMCL 위치로 다시 확인하는 도착 허용 거리 (m)
+# TRASH · BIN 웨이포인트는 물체(받침 · 쓰레기통) 바로 앞이라 Nav2 가 목표를 '충돌'로 보고 약 0.4 m 앞에서 멈춘다
+# (2026-11-27 실주행 · 2026-11-29 시뮬레이션). → 웨이포인트 방향으로 이만큼 뒤(대기점)까지만 Nav2 로 가고,
+# 나머지는 approach(YOLO) · align(라이다) 단계가 센서를 보며 다가간다.
+STAGING_BACK = {"TRASH": 0.45, "BIN": 0.45}
 DETECT_TIMEOUT = 5.0        # 한 방향에서 캔을 기다리는 시간 (s)
 DETECT_TURNS = [0.35, -0.70, 0.35]   # 못 찾으면 이만큼(rad) 차례로 돌아보고, 마지막은 원위치
 PICK_RETRIES = 1
@@ -70,6 +79,10 @@ ARM_FRAME = "link1"
 CAN_RADIUS = 0.033          # 검출점(캔 앞 표면) → 캔 중심
 APPROACH_TIMEOUT = 40.0
 DET_MAX_AGE = 0.5           # 이보다 오래된 검출은 안 씀 (s)
+BACKOFF_DIST = 0.30          # 후진 거리 (m)
+BACKOFF_SPEED = 0.08         # m/s
+REAR_CLEAR = 0.25            # 라이다 기준 뒤쪽 ±25° 에 이보다 가까운 물체가 있으면 멈춤 (m)
+REAR_SELF = 0.15             # 이보다 가까운 값은 로봇 몸체로 보고 무시 (m)
 SERVICE_TIMEOUT = {"/arm/look": 40, "/arm/stow": 40, "/grasp/pick": 60,
                    "/bin_aligner/align": 50, "/drop/place": 90}
 
@@ -105,6 +118,10 @@ class Mission(Node):
         qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(PoseWithCovarianceStamped, "amcl_pose", self.on_pose, qos)
         self.create_subscription(PointStamped, "/cola/target_point", self.on_target, 10)
+        self.create_subscription(Odometry, "/odom", lambda m: setattr(self, "odom", m), 10)
+        self.create_subscription(LaserScan, "/scan", lambda m: setattr(self, "scan", m), qos_profile_sensor_data)
+        self.odom = None
+        self.scan = None
         self.tf = Buffer()
         self.tfl = TransformListener(self.tf, None, spin_thread=True)   # TF 는 별도 노드 · 스레드에서
         self.srv_clients = {}
@@ -170,7 +187,12 @@ class Mission(Node):
             spin_for(self, 0.3)
 
     def nav_to(self, name):
-        p = self.points[name]
+        p = dict(self.points[name])
+        back = STAGING_BACK.get(name, 0.0)
+        if back:
+            y = math.radians(p.get("yaw", 0.0))
+            p["x"], p["y"] = p["x"] - back * math.cos(y), p["y"] - back * math.sin(y)
+            self.log(f"  {name} 대기점 (웨이포인트 {back:.2f} m 뒤): x {p['x']:.2f}, y {p['y']:.2f}")
         for attempt in range(NAV_RETRIES + 1):
             if attempt:
                 self.log("  다시 시도합니다.")
@@ -191,14 +213,23 @@ class Mission(Node):
             if result.result().status != GoalStatus.STATUS_SUCCEEDED:
                 self.log(f"  도착 실패 (status={result.result().status})")
                 continue
-            spin_for(self, 1.0)          # Nav2 성공 보고를 그대로 믿지 않고 AMCL 위치로 확인
-            if self.position is not None:
-                d = math.hypot(self.position.x - p["x"], self.position.y - p["y"])
+            spin_for(self, 1.0)          # Nav2 성공 보고를 그대로 믿지 않고 실제 위치(TF)로 확인
+            # /amcl_pose 는 0.25 m 움직일 때마다만 갱신돼 멈춘 뒤엔 예전 위치일 수 있음 → TF map→base_footprint 사용
+            pos = self.map_position()
+            if pos is not None:
+                d = math.hypot(pos[0] - p["x"], pos[1] - p["y"])
                 if d > ARRIVAL_TOL:
                     self.log(f"  Nav2는 도착이라 했지만 목표에서 {d:.2f} m 떨어짐")
                     continue
             return True, f"{name} 도착"
         return False, f"{name}에 도착하지 못함"
+
+    def map_position(self):
+        try:
+            t = self.tf.lookup_transform("map", "base_footprint", Time())
+            return t.transform.translation.x, t.transform.translation.y
+        except TransformException:
+            return None
 
     def cancel_nav(self):
         if self.goal_handle is not None:
@@ -218,15 +249,27 @@ class Mission(Node):
 
     # ---------------------------------------------------------------- 단계
     def step_init(self):
-        if not self.nav.wait_for_server(timeout_sec=10.0):
-            return False, "Nav2(navigate_to_pose)를 찾지 못함"
+        # 초기 위치를 먼저 넣어야 Nav2 주행 부분(costmap)이 map→base TF 를 얻어 켜진다 (반대 순서면 서로 기다림)
         self.set_initial_pose(self.points["START"])
         t0 = time.monotonic()
-        while self.position is None and time.monotonic() - t0 < 5.0:
+        while self.position is None and time.monotonic() - t0 < 10.0:
             rclpy.spin_once(self, timeout_sec=0.1)
+            if self.position is None and time.monotonic() - t0 > 3.0 and int(time.monotonic() - t0) % 3 == 0:
+                self.set_initial_pose(self.points["START"])   # AMCL 이 늦게 뜬 경우 다시 보냄
         if self.position is None:
-            return False, "AMCL 위치가 잡히지 않음 (RViz 2D Pose Estimate 확인)"
-        return True, "초기 위치 설정 완료"
+            return False, "AMCL 위치가 잡히지 않음 (라이다 · bringup 확인, RViz 2D Pose Estimate)"
+        if not self.nav.wait_for_server(timeout_sec=60.0):
+            return False, "Nav2(navigate_to_pose)가 60초 안에 안 켜짐 (nav2.log 확인)"
+        # 액션 서버는 bt_navigator 가 켜지기 전에도 보이고, 그때 보낸 목표는 거부된다 → active 까지 대기
+        cli = self.create_client(GetState, "/bt_navigator/get_state")
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < 60.0:
+            if cli.wait_for_service(timeout_sec=1.0):
+                fut = cli.call_async(GetState.Request())
+                if spin_until(self, fut, 2.0) and fut.result().current_state.label == "active":
+                    return True, f"초기 위치 설정 · Nav2 준비 완료 ({time.monotonic() - t0:.0f} s 대기)"
+            spin_for(self, 0.5)
+        return False, "Nav2 주행 부분(bt_navigator)이 60초 안에 active 가 안 됨 (nav2.log 확인)"
 
     def step_detect(self):
         for turn in [0.0] + DETECT_TURNS:
@@ -270,6 +313,42 @@ class Mission(Node):
         finally:
             self.stop_base()
 
+    def rear_min(self):
+        """라이다 뒤쪽(180°±25°) 최소 거리, 몸체 반사 제외. 라이다가 없으면 None."""
+        sc = self.scan
+        if sc is None:
+            return None
+        best = float("inf")
+        for i, r in enumerate(sc.ranges):
+            a = math.atan2(math.sin(sc.angle_min + i * sc.angle_increment - math.pi),
+                           math.cos(sc.angle_min + i * sc.angle_increment - math.pi))
+            if abs(a) <= math.radians(25) and math.isfinite(r) and REAR_SELF < r < best:
+                best = r
+        return best
+
+    def step_backoff(self):
+        spin_for(self, 0.3)
+        if self.odom is None:
+            return False, "/odom 이 없음"
+        p0 = self.odom.pose.pose.position
+        t0 = time.monotonic()
+        cmd = Twist()
+        cmd.linear.x = -BACKOFF_SPEED
+        try:
+            while time.monotonic() - t0 < BACKOFF_DIST / BACKOFF_SPEED * 2 + 3:
+                p = self.odom.pose.pose.position
+                d = math.hypot(p.x - p0.x, p.y - p0.y)
+                if d >= BACKOFF_DIST:
+                    return True, f"{d:.2f} m 후진"
+                rm = self.rear_min()
+                if rm is not None and rm < REAR_CLEAR:
+                    return True, f"뒤쪽 {rm:.2f} m 에 물체 → {d:.2f} m 에서 후진 멈춤"
+                self.cmd_pub.publish(cmd)
+                spin_for(self, 0.05)
+            return True, "후진 시간 초과 (그대로 진행)"
+        finally:
+            self.stop_base()
+
     def step_pick(self):
         for attempt in range(PICK_RETRIES + 1):
             if attempt:
@@ -308,6 +387,7 @@ class Mission(Node):
             "approach": self.step_approach,
             "pick": self.step_pick,
             "stow": lambda: self.call("/arm/stow"),
+            "backoff": self.step_backoff,
             "go_bin": lambda: self.nav_to("BIN"),
             "align": self.step_align,
             "drop": lambda: self.call("/drop/place"),

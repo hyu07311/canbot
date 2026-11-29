@@ -4,6 +4,15 @@ D="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOG="$D/logs/$(date +%Y%m%d_%H%M%S)_$1"
 mkdir -p "$LOG"
 PIDS=()          # 끌 때 역순으로 SIGINT
+# [2026-11-27] 이전 실행이 남긴 노드가 있으면 새로 띄운 것과 충돌한다 (같은 노드 이름) → 먼저 알림
+LEFT=$(pgrep -af "ros2_control_node|component_container_isolated|single_coin_d4_node|slam_toolbox|map_server" | grep -v pgrep)
+if [ -n "$LEFT" ]; then
+  echo "✗ 이전 실행의 ROS 노드가 아직 남아 있습니다 (창을 그냥 닫았거나 종료가 덜 됨):"
+  echo "$LEFT" | cut -c1-110 | sed 's/^/    /'
+  echo "  → 정리: pkill -INT -f 'ros2_control_node|component_container_isolated|single_coin_d4_node|slam_toolbox|map_server'"
+  echo "    (5초 뒤에도 남으면 -INT 대신 -KILL) 후 다시 실행"
+  exit 1
+fi
 start() {        # start <이름> <명령...>   → 로그 $LOG/<이름>.log
   local name=$1; shift
   setsid "$@" > "$LOG/$name.log" 2>&1 &
@@ -26,8 +35,14 @@ stop_all() {     # 역순으로 정상 종료. bringup 은 팔을 접은 뒤 토
     kill -INT -- -"$pid" 2>/dev/null
     local lim=10; [ "$name" = bringup ] && lim=25
     for ((s=0; s<lim*5; s++)); do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
-    kill -0 "$pid" 2>/dev/null && kill -TERM -- -"$pid" 2>/dev/null
+    if kill -0 "$pid" 2>/dev/null; then
+      kill -TERM -- -"$pid" 2>/dev/null
+      for ((s=0; s<25; s++)); do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
+    fi
+    kill -KILL -- -"$pid" 2>/dev/null   # [2026-11-27] 그룹에 남은 자식(nav2_container 등)까지 확실히 끔
     echo "  $name 종료"
+    # [2026-11-27] bringup 이 강제 종료되면 토크가 켜진 채 남는다 → 포트가 비면 직접 끔
+    [ "$name" = bringup ] && python3 "$D/scripts/torque_off.py"
   done
   echo "로그: $LOG"
 }
