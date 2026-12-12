@@ -27,7 +27,7 @@ START ─Nav2─▶ TRASH ─YOLO 접근─▶ 집기 ─Nav2─▶ BIN ─라�
 - **시나리오 통합** — 주행 · 인식 · 팔 · 정렬 노드를 하나의 14단계 시나리오로 묶는 `mission_node.py`,
   팔 동작을 서비스 4개로 감싼 `arm_server.py`
 - **OpenMANIPULATOR-X 해석적 역기구학** `omx_ik.py` (놓기 동작용)
-- 시연 뒤, 별도 레포 [omx_study](https://github.com/hyu07311/omx_study) 에서 직접 만든 C++ 모션 플래닝 라이브러리로
+- 시연 뒤, 별도 레포 [omy-motion-planner](https://github.com/hyu07311/omy-motion-planner) 에서 직접 만든 C++ 모션 플래닝 라이브러리로
   이 로봇의 IK · 놓기 동작을 [교차 검증](#검증)
 
 ## 시스템 구조
@@ -76,8 +76,8 @@ mission_node.py ─┬─ Nav2 navigate_to_pose ──────────�
 | 전체 시나리오 | 하드웨어 없는 시뮬레이션 (가짜 팔 · 지도 기반 가상 라이다 · 가짜 캔 검출, `slam_nav2/sim/sim_demo.sh`) | 14단계 통과, 실기 전 버그 6개 발견 · 수정 |
 | `bin_lidar_aligner.py` | 차동 구동 시뮬레이션, 잡음 · 벽 · 몸체 반사 포함 | 정렬 30/30, 벽만 있을 때 오인식 0/30 |
 | `omx_ik.py` (mission) | 무작위 FK → IK 왕복 12,988 개 | 오차 1e-16 m |
-| **IK 교차 검증** (시연 뒤) | 이 레포의 해석적 IK 두 벌을 URDF 기반 C++ FK 로 채점, 2000 개 목표 ([결과](https://github.com/hyu07311/omx_study/blob/main/motion_cpp_results/omx_ik/FINDINGS.md)) | mission `omx_ik.py`: URDF 와 1e-13 mm 안으로 일치.<br>`pick&place/.../omx_ik.py`: joint1 축 오프셋 12 mm 를 팔 반경으로 계산 → 위치 오차 0.024·sin(\|yaw\|/2) (yaw 70° 에서 약 14 mm). 캔을 정면에 두고 집어 yaw 가 작고, 놓기 오차는 통 반지름 95 mm 안이라 시연에서는 드러나지 않음 (분석 결과, 실기 미확인). 기존 단위 테스트는 같은 모델의 FK ↔ IK 왕복만 봐서 못 잡음 |
-| **놓기 경로** (시연 뒤) | `arm_server` 놓기 계산을 그대로 재현, 통 위치 314 가지 (정렬 ±15° · 0.18~0.30 m 까지), 쥔 캔 포함 충돌 검사 ([결과](https://github.com/hyu07311/omx_study/blob/main/motion_cpp_results/tb3_drop/FINDINGS.md)) | 직접 이동 경로가 통에 닿는 경우 0 → 계획기 추가 불필요. URDF 메쉬상 접은 자세에서 link5 가 link2 에 10.9 mm 겹침 (실기 미확인) |
+| **IK 교차 검증** (시연 뒤) | 이 레포의 해석적 IK 두 벌을 URDF 기반 C++ FK 로 채점, 2000 개 목표 ([결과](https://github.com/hyu07311/omy-motion-planner/blob/main/motion_cpp_results/omx_ik/FINDINGS.md)) | mission `omx_ik.py`: URDF 와 1e-13 mm 안으로 일치.<br>`pick&place/.../omx_ik.py`: joint1 축 오프셋 12 mm 를 팔 반경으로 계산 → 위치 오차 0.024·sin(\|yaw\|/2) (yaw 70° 에서 약 14 mm). 캔을 정면에 두고 집어 yaw 가 작고, 놓기 오차는 통 반지름 95 mm 안이라 시연에서는 드러나지 않음 (분석 결과, 실기 미확인). 기존 단위 테스트는 같은 모델의 FK ↔ IK 왕복만 봐서 못 잡음 |
+| **놓기 경로** (시연 뒤) | `arm_server` 놓기 계산을 그대로 재현, 통 위치 314 가지 (정렬 ±15° · 0.18~0.30 m 까지), 쥔 캔 포함 충돌 검사 ([결과](https://github.com/hyu07311/omy-motion-planner/blob/main/motion_cpp_results/tb3_drop/FINDINGS.md)) | 직접 이동 경로가 통에 닿는 경우 0 → 계획기 추가 불필요. URDF 메쉬상 접은 자세에서 link5 가 link2 에 10.9 mm 겹침 (실기 미확인) |
 
 ## 실행
 
