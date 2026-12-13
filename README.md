@@ -1,4 +1,4 @@
-# TurtleBot3 쓰레기 수거 로봇
+# canbot — 쓰레기(캔) 수거 모바일 매니퓰레이터
 
 **TurtleBot3 Waffle Pi + OpenMANIPULATOR-X + Jetson Orin Nano** 로, 미리 만든 지도 위를 자율주행해
 쓰레기(콜라캔)를 YOLO 로 찾아 집고, 쓰레기통을 라이다로 찾아 버린 뒤 출발점으로 돌아오는 모바일 매니퓰레이터.
