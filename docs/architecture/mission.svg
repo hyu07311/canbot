@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 690" width="680" height="690" role="img" aria-label="canbot 14-step mission">
+<title>canbot 14-step mission</title><style>
+  .t{font:600 13px Inter, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;fill:#16181d}
+  .tc{font:600 12.5px 'JetBrains Mono', 'SFMono-Regular', Consolas, Menlo, monospace;fill:#16181d}
+  .s{font:400 11px Inter, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;fill:#545a66}
+  .sm{font:400 10.5px 'JetBrains Mono', 'SFMono-Regular', Consolas, Menlo, monospace;fill:#545a66}
+  .el{font:400 10.5px 'JetBrains Mono', 'SFMono-Regular', Consolas, Menlo, monospace;fill:#16181d;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
+  .elb{font:600 10.5px 'JetBrains Mono', 'SFMono-Regular', Consolas, Menlo, monospace;fill:#1f4fd1;paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
+  .rl{font:600 10.5px Inter, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;letter-spacing:.09em;fill:#3b404b}
+  .rs{font:400 10.5px 'JetBrains Mono', 'SFMono-Regular', Consolas, Menlo, monospace;fill:#7a7f8c}
+  .sub{font:600 13px Inter, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;fill:#16181d}
+  .big{font:600 14px 'JetBrains Mono', 'SFMono-Regular', Consolas, Menlo, monospace;fill:#16181d}
+  .note{font:400 11.5px Inter, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;fill:#2d313a}
+  .noteb{font:600 11.5px Inter, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;fill:#1f4fd1}
+</style><defs>
+  <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#16181d"/></marker>
+  <marker id="ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#7a7f8c"/></marker>
+  <marker id="ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#1f4fd1"/></marker>
+  <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#c9ccd3" stroke-width="2"/></pattern>
+</defs>
+<rect width="100%" height="100%" fill="#fff"/>
+
+<line x1="132" y1="22" x2="132" y2="86" stroke="#16181d" stroke-width="1.2"/>
+<line x1="132" y1="22" x2="138" y2="22" stroke="#16181d" stroke-width="1.2"/>
+<line x1="132" y1="86" x2="138" y2="86" stroke="#16181d" stroke-width="1.2"/>
+<line x1="132" y1="112" x2="132" y2="328" stroke="#16181d" stroke-width="1.2"/>
+<line x1="132" y1="112" x2="138" y2="112" stroke="#16181d" stroke-width="1.2"/>
+<line x1="132" y1="328" x2="138" y2="328" stroke="#16181d" stroke-width="1.2"/>
+<line x1="132" y1="354" x2="132" y2="418" stroke="#16181d" stroke-width="1.2"/>
+<line x1="132" y1="354" x2="138" y2="354" stroke="#16181d" stroke-width="1.2"/>
+<line x1="132" y1="418" x2="138" y2="418" stroke="#16181d" stroke-width="1.2"/>
+<line x1="132" y1="444" x2="132" y2="546" stroke="#16181d" stroke-width="1.2"/>
+<line x1="132" y1="444" x2="138" y2="444" stroke="#16181d" stroke-width="1.2"/>
+<line x1="132" y1="546" x2="138" y2="546" stroke="#16181d" stroke-width="1.2"/>
+<line x1="132" y1="572" x2="132" y2="598" stroke="#16181d" stroke-width="1.2"/>
+<line x1="132" y1="572" x2="138" y2="572" stroke="#16181d" stroke-width="1.2"/>
+<line x1="132" y1="598" x2="138" y2="598" stroke="#16181d" stroke-width="1.2"/>
+<path d="M430,157 C462,150 462,176 436,169" fill="none" stroke="#1f4fd1" stroke-width="1.2" marker-end="url(#ahb)"/>
+<path d="M430,239 C580,239 580,125 436,125" fill="none" stroke="#1f4fd1" stroke-width="1.2" marker-end="url(#ahb)"/>
+<path d="M430,405 C470,405 470,367 436,367" fill="none" stroke="#1f4fd1" stroke-width="1.2" marker-end="url(#ahb)"/>
+<rect x="150" y="20" width="170" height="30" rx="15" fill="#fff" stroke="#5d6170" stroke-width="1"/><text class="tc" x="235" y="40" text-anchor="middle">init</text><text class="s" x="332" y="39">—</text>
+<rect x="150" y="58" width="170" height="30" rx="15" fill="#ececea" stroke="#5d6170" stroke-width="1"/><text class="tc" x="235" y="78" text-anchor="middle">go_trash</text><text class="s" x="332" y="77">Nav2</text>
+<rect x="150" y="110" width="170" height="30" rx="15" fill="#f8efe0" stroke="#9a5b12" stroke-width="1"/><text class="tc" x="235" y="130" text-anchor="middle">look</text><text class="s" x="332" y="129">arm</text>
+<rect x="150" y="148" width="170" height="30" rx="15" fill="#e9f2ea" stroke="#2f6b43" stroke-width="1"/><text class="tc" x="235" y="168" text-anchor="middle">detect</text><text class="s" x="332" y="167">YOLO</text>
+<rect x="150" y="186" width="170" height="30" rx="15" fill="#e9f2ea" stroke="#2f6b43" stroke-width="1"/><text class="tc" x="235" y="206" text-anchor="middle">approach</text><text class="s" x="332" y="205">YOLO + base</text>
+<rect x="150" y="224" width="170" height="30" rx="15" fill="#f8efe0" stroke="#9a5b12" stroke-width="1"/><text class="tc" x="235" y="244" text-anchor="middle">pick</text><text class="s" x="332" y="243">arm · MoveIt</text>
+<rect x="150" y="262" width="170" height="30" rx="15" fill="#f8efe0" stroke="#9a5b12" stroke-width="1"/><text class="tc" x="235" y="282" text-anchor="middle">stow</text><text class="s" x="332" y="281">arm</text>
+<rect x="150" y="300" width="170" height="30" rx="15" fill="#ececea" stroke="#5d6170" stroke-width="1"/><text class="tc" x="235" y="320" text-anchor="middle">backoff</text><text class="s" x="332" y="319">base</text>
+<rect x="150" y="352" width="170" height="30" rx="15" fill="#ececea" stroke="#5d6170" stroke-width="1"/><text class="tc" x="235" y="372" text-anchor="middle">go_bin</text><text class="s" x="332" y="371">Nav2</text>
+<rect x="150" y="390" width="170" height="30" rx="15" fill="#e6edfd" stroke="#1f4fd1" stroke-width="1"/><text class="tc" x="235" y="410" text-anchor="middle">align</text><text class="s" x="332" y="409">LiDAR</text>
+<rect x="150" y="442" width="170" height="30" rx="15" fill="#f8efe0" stroke="#9a5b12" stroke-width="1"/><text class="tc" x="235" y="462" text-anchor="middle">drop</text><text class="s" x="332" y="461">arm · IK</text>
+<rect x="150" y="480" width="170" height="30" rx="15" fill="#f8efe0" stroke="#9a5b12" stroke-width="1"/><text class="tc" x="235" y="500" text-anchor="middle">stow</text><text class="s" x="332" y="499">arm</text>
+<rect x="150" y="518" width="170" height="30" rx="15" fill="#ececea" stroke="#5d6170" stroke-width="1"/><text class="tc" x="235" y="538" text-anchor="middle">backoff</text><text class="s" x="332" y="537">base</text>
+<rect x="150" y="570" width="170" height="30" rx="15" fill="#ececea" stroke="#5d6170" stroke-width="1"/><text class="tc" x="235" y="590" text-anchor="middle">go_start</text><text class="s" x="332" y="589">Nav2</text>
+<text x="122" y="58" text-anchor="end" style="font:700 11px Inter,Arial,sans-serif;letter-spacing:.08em;fill:#3b404b">START → TRASH</text>
+<text x="122" y="224" text-anchor="end" style="font:700 11px Inter,Arial,sans-serif;letter-spacing:.08em;fill:#3b404b">PICK</text>
+<text x="122" y="390" text-anchor="end" style="font:700 11px Inter,Arial,sans-serif;letter-spacing:.08em;fill:#3b404b">TRASH → BIN</text>
+<text x="122" y="499" text-anchor="end" style="font:700 11px Inter,Arial,sans-serif;letter-spacing:.08em;fill:#3b404b">PLACE</text>
+<text x="122" y="589" text-anchor="end" style="font:700 11px Inter,Arial,sans-serif;letter-spacing:.08em;fill:#3b404b">RETURN</text>
+<text x="470" y="167" style="font:600 11px Inter,Arial,sans-serif;fill:#1f4fd1">±20° turn</text>
+<text x="586" y="186" style="font:600 11px Inter,Arial,sans-serif;fill:#1f4fd1">re-look ×1</text>
+<text x="476" y="390" style="font:600 11px Inter,Arial,sans-serif;fill:#1f4fd1">retry ×1</text>
+<rect x="20" y="640" width="580" height="34" rx="6" fill="#fbeae6"/><text x="310" y="662" text-anchor="middle" style="font:600 12px Inter,Arial,sans-serif;fill:#c2412d">any failure or Ctrl+C → cancel goal · stop wheels · stow arm</text>
+
+</svg>

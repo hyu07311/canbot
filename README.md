@@ -9,6 +9,18 @@
 START ─Nav2─▶ TRASH ─YOLO 접근─▶ 집기 ─Nav2─▶ BIN ─라이다 정렬─▶ 놓기 ─Nav2─▶ START
 ```
 
+<p align="center"><img src="docs/architecture/hero.png" width="100%" alt="canbot pick and place"></p>
+
+| 14 steps | mAP50 0.939 | 3.4 × |
+|:---:|:---:|:---:|
+| 집기 · 놓기 · 복귀 시나리오, 실기 완주 | 코카콜라 캔 YOLO26n | TensorRT FP16 추론 (36.3 → 10.8 ms) |
+
+## System Architecture
+
+<p align="center"><img src="docs/architecture/system.svg" width="100%" alt="canbot system architecture"></p>
+
+<sub><b>Figure 1.</b> 주행 · 인식 · 팔 · 정렬은 각각 독립 노드이고, 시퀀서(<code>mission_node</code>) 하나가 이를 14단계로 묶는다. 시연 뒤에는 같은 단계를 서비스로 감싸 LLM 에이전트가 호출하게 했다. 파란 모서리는 본인 구현.</sub>
+
 ## 결과 — 실제 로봇으로 전체 시나리오 완주 (2026-12-01)
 
 | 단계 (최종 실기) | 결과 |
@@ -33,18 +45,9 @@ START ─Nav2─▶ TRASH ─YOLO 접근─▶ 집기 ─Nav2─▶ BIN ─라�
 
 ## 시스템 구조
 
-```
-mission_node.py ─┬─ Nav2 navigate_to_pose ─────────────── 이동 (START / TRASH / BIN)
-  (14단계,       ├─ /cola/target_point (YOLO) + /cmd_vel ── 캔으로 미세 접근
-   단계별 재시도, ├─ /arm/look, /arm/stow ──┐
-   실패 시        ├─ /grasp/pick ───────────┼── arm_server.py ─┬─ 팔 컨트롤러 (직접 이동)
-   안전 정지)     ├─ /drop/place ───────────┘        ↑         ├─ /gripper_controller/gripper_cmd
-                 │                             /bin/center    └─ grasp_node (MoveIt 집기)
-                 └─ /bin_aligner/align ──────── bin_lidar_aligner.py (/scan 에서 원형 통 찾기)
+<p align="center"><img src="docs/architecture/mission.svg" width="72%" alt="canbot 14-step mission"></p>
 
-[Jetson Orin Nano] ── USB ──▶ OpenCR (다이나믹셀: 팔 · 그리퍼 · 바퀴) · LDS-03 라이다 · D435i (손목)
-   ROS 2 / Cyclone DDS (Orin 안에서만), 모든 노드 오프라인 동작
-```
+<sub><b>Figure 2.</b> 14단계와 재시도. 칸 색은 그 단계가 쓰는 하위 시스템(회색 Nav2 · 초록 YOLO · 주황 팔 · 파랑 LiDAR)이다.</sub>
 
 **시나리오 14단계** (`mission_node.py --list`, 일부 단계만 골라 실행 가능):
 `init` → `go_trash` → `look` → `detect` → `approach` → `pick` → `stow` → `backoff` → `go_bin` → `align` → `drop` → `stow` → `backoff` → `go_start`
@@ -79,6 +82,10 @@ mission_node.py ─┬─ Nav2 navigate_to_pose ──────────�
 | `omx_ik.py` (mission) | 무작위 FK → IK 왕복 12,988 개 | 오차 1e-16 m |
 | **IK 교차 검증** (시연 뒤) | 이 레포의 해석적 IK 두 벌을 URDF 기반 C++ FK 로 채점, 2000 개 목표 ([결과](https://github.com/hyu07311/omy-motion-planner/blob/main/motion_cpp_results/omx_ik/FINDINGS.md)) | mission `omx_ik.py`: URDF 와 1e-13 mm 안으로 일치.<br>`pick&place/.../omx_ik.py`: joint1 축 오프셋 12 mm 를 팔 반경으로 계산 → 위치 오차 0.024·sin(\|yaw\|/2) (yaw 70° 에서 약 14 mm). 캔을 정면에 두고 집어 yaw 가 작고, 놓기 오차는 통 반지름 95 mm 안이라 시연에서는 드러나지 않음 (분석 결과, 실기 미확인). 기존 단위 테스트는 같은 모델의 FK ↔ IK 왕복만 봐서 못 잡음 |
 | **놓기 경로** (시연 뒤) | `arm_server` 놓기 계산을 그대로 재현, 통 위치 314 가지 (정렬 ±15° · 0.18~0.30 m 까지), 쥔 캔 포함 충돌 검사 ([결과](https://github.com/hyu07311/omy-motion-planner/blob/main/motion_cpp_results/tb3_drop/FINDINGS.md)) | 직접 이동 경로가 통에 닿는 경우 0 → 계획기 추가 불필요. URDF 메쉬상 접은 자세에서 link5 가 link2 에 10.9 mm 겹침 (실기 미확인) |
+
+<p align="center"><img src="docs/architecture/ik_error.png" width="72%" alt="IK cross-validation error"></p>
+
+<sub><b>Figure 3.</b> URDF 기준 C++ FK로 다시 채점한 IK 위치 오차 — grasp IK는 0.024·sin(|yaw|/2) 식을 그대로 따르고, mission IK(본인 작성)는 0.</sub>
 
 ## 자연어 운영 — 데스크톱 앱 + AI 에이전트 (시연 뒤)
 
