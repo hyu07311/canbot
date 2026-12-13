@@ -3,6 +3,8 @@
 미션 노드(`aruco/turtlebot3_mission/mission_node.py`)의 단계를 ROS 서비스로 노출하고,
 rosbridge 를 통해 **데스크톱 앱**에서 **자연어로 지시**하면 AI 에이전트(Claude API)가 단계를 골라 실행한다.
 
+![데스크톱 앱 — 자연어 지시, 단계 진행 카드, 이동 승인, 상태 · 미니맵 (mock)](images/robot_app.png)
+
 ```
  데스크톱 앱 (desktop/) ─WebSocket─  rosbridge  ──┬── mission_server.py ── mission_node.Mission (실기)
                                               │   또는 mock_mission_server.py (로봇 없이)
