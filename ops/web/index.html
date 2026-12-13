@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>캔 수거 로봇 운영 콘솔</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/roslib@1/build/roslib.min.js"></script>
+</head>
+<body>
+<header>
+  <h1>캔 수거 로봇 운영 콘솔</h1>
+  <div class="conn">
+    <input id="url" value="" size="22" aria-label="rosbridge 주소">
+    <button id="connect">연결</button>
+    <span id="conn-state" class="pill off">연결 안 됨</span>
+  </div>
+</header>
+
+<main>
+  <section class="card" id="status-card">
+    <h2>상태</h2>
+    <div class="row">
+      <span id="mode" class="pill">-</span>
+      <span id="state" class="pill">-</span>
+      <span id="step">-</span>
+    </div>
+    <dl id="pose"></dl>
+    <div class="row">
+      <button id="estop" class="danger">비상 정지</button>
+      <button id="resume">정지 해제</button>
+      <button id="run-all" class="primary">전체 시나리오</button>
+    </div>
+  </section>
+
+  <section class="card" id="agent-card">
+    <h2>AI 에이전트</h2>
+    <form id="agent-form" class="row">
+      <input id="agent-input" placeholder="예: 캔 하나 주워서 쓰레기통에 버리고 출발점으로 돌아와" autocomplete="off">
+      <button class="primary">보내기</button>
+    </form>
+    <div id="approval" hidden>
+      <span id="approval-text"></span>
+      <button id="approve" class="primary">승인</button>
+      <button id="reject">거절</button>
+    </div>
+    <ol id="agent-log" class="log"></ol>
+  </section>
+
+  <section class="card" id="steps-card">
+    <h2>단계</h2>
+    <div id="steps" class="steps"></div>
+  </section>
+
+  <section class="card" id="history-card">
+    <h2>실행 기록</h2>
+    <table>
+      <thead><tr><th>시각</th><th>단계</th><th>결과</th><th>시간</th><th>메시지</th></tr></thead>
+      <tbody id="history"></tbody>
+    </table>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

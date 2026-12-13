@@ -1,0 +1,39 @@
+[INFO] [1797140972.159175852] [mission_agent]: agent ready (model claude-opus-5-5, fallback False, 승인 모드 none, API https://api.baze.co/v1/gateway/claude)
+[INFO] [1797140973.792259695] [mission_agent]: user: {'text': '캔 하나 주워서 쓰레기통에 버리고 출발점으로 돌아와'}
+[INFO] [1797140977.760980413] [mission_agent]: tool: {'name': 'init', 'reason': '초기 위치가 아직 없음 → START 초기 위치 설정과 Nav2 준비 확인'}
+[INFO] [1797140977.964993590] [mission_agent]: result: {'ok': True, 'message': 'START 초기 위치 설정 · Nav2 준비 완료'}
+[INFO] [1797140980.269302647] [mission_agent]: tool: {'name': 'go_trash', 'reason': '캔을 주우러 TRASH로 이동 (팔은 이미 접혀 있음)'}
+[INFO] [1797140981.074418141] [mission_agent]: result: {'ok': True, 'message': 'TRASH 도착'}
+[INFO] [1797140983.384570488] [mission_agent]: tool: {'name': 'look', 'reason': '손목 카메라로 바닥의 캔을 찾기 위해 팔을 관측 자세로 바꿈'}
+[INFO] [1797140983.688462819] [mission_agent]: result: {'ok': True, 'message': '관측 자세'}
+[INFO] [1797140985.826640047] [mission_agent]: tool: {'name': 'detect', 'reason': 'YOLO로 캔 위치 인식'}
+[INFO] [1797140986.029880750] [mission_agent]: result: {'ok': True, 'message': '캔 인식 (0.42 m 앞)'}
+[INFO] [1797140988.069326168] [mission_agent]: tool: {'name': 'approach', 'reason': '0.42 m 앞의 캔을 향해 집을 수 있는 거리(0.20 m)까지 접근'}
+[INFO] [1797140988.574019776] [mission_agent]: result: {'ok': True, 'message': '카메라 → 캔 0.20 m 까지 접근'}
+[INFO] [1797140990.642154617] [mission_agent]: tool: {'name': 'pick', 'reason': '접근 완료된 캔을 그리퍼로 집기'}
+[INFO] [1797140991.449107562] [mission_agent]: result: {'ok': False, 'message': '(mock) pick 강제 실패 1회'}
+[INFO] [1797140993.630965046] [mission_agent]: tool: {'name': 'detect', 'reason': '집기 실패 복구: 캔 위치를 다시 인식'}
+[INFO] [1797140993.834883669] [mission_agent]: result: {'ok': True, 'message': '캔 인식 (0.42 m 앞)'}
+[INFO] [1797140996.724920994] [mission_agent]: tool: {'name': 'approach', 'reason': '집기 실패 복구: 캔에 다시 0.20 m까지 접근'}
+[INFO] [1797140997.229920672] [mission_agent]: result: {'ok': True, 'message': '카메라 → 캔 0.20 m 까지 접근'}
+[INFO] [1797140999.537038289] [mission_agent]: tool: {'name': 'pick', 'reason': '재인식·재접근 후 캔 집기 재시도 (한 번만 복구 시도)'}
+[INFO] [1797141000.343002720] [mission_agent]: result: {'ok': True, 'message': '집기 성공'}
+[INFO] [1797141002.474654229] [mission_agent]: tool: {'name': 'stow', 'reason': 'Nav2 이동 전에 캔을 쥔 채 팔 접기'}
+[INFO] [1797141002.780362212] [mission_agent]: result: {'ok': True, 'message': '팔 접기 완료'}
+[INFO] [1797141004.955981039] [mission_agent]: tool: {'name': 'backoff', 'reason': '받침에 붙은 채로 Nav2를 시작하면 중단되므로 먼저 후진'}
+[INFO] [1797141005.260412078] [mission_agent]: result: {'ok': True, 'message': '0.30 m 후진'}
+[INFO] [1797141007.773943912] [mission_agent]: tool: {'name': 'go_bin', 'reason': '캔을 버리러 쓰레기통 앞(BIN)으로 이동'}
+[INFO] [1797141008.578931287] [mission_agent]: result: {'ok': True, 'message': 'BIN 도착'}
+[INFO] [1797141011.000230446] [mission_agent]: tool: {'name': 'align', 'reason': '캔을 정확히 넣기 위해 라이다로 쓰레기통 정렬'}
+[INFO] [1797141011.504663873] [mission_agent]: result: {'ok': True, 'message': '쓰레기통 정렬 완료'}
+[INFO] [1797141013.719034417] [mission_agent]: tool: {'name': 'drop', 'reason': '정렬된 쓰레기통에 캔 넣기'}
+[INFO] [1797141014.323390796] [mission_agent]: result: {'ok': True, 'message': '쓰레기통에 넣기 완료'}
+[INFO] [1797141016.953840682] [mission_agent]: tool: {'name': 'stow', 'reason': '복귀 이동 전에 팔 접기'}
+[INFO] [1797141017.257860761] [mission_agent]: result: {'ok': True, 'message': '팔 접기 완료'}
+[INFO] [1797141019.448997177] [mission_agent]: tool: {'name': 'backoff', 'reason': '쓰레기통에 붙은 상태라 Nav2 복귀 전에 후진'}
+[INFO] [1797141019.753141163] [mission_agent]: result: {'ok': True, 'message': '0.30 m 후진'}
+[INFO] [1797141022.271691353] [mission_agent]: tool: {'name': 'go_start', 'reason': '임무를 마쳤으니 출발점(START)으로 복귀'}
+[INFO] [1797141023.076870157] [mission_agent]: result: {'ok': True, 'message': 'START 도착'}
+[INFO] [1797141026.456073785] [mission_agent]: text: {'text': '캔 1개를 TRASH에서 주워 쓰레기통에 넣었고 출발점(START)에 돌아와 미션을 마쳤습니다. 처음 집기는 한 번 실패했는데, 캔을 다시 인식하고 다시 다가가서 두 번째 시도에 성공했습니다. 그 실패는 mock 모드에서 일부러 낸 실패였고, 남은 문제는 없으며 팔은 접혀 있습니다.'}
+[INFO] [1797141026.456472313] [mission_agent]: done: {'text': '명령 처리 끝'}
+[INFO] [1797141026.457160715] [mission_agent]: usage: {'requests': 19, 'input': 40, 'output': 1884, 'cache_read': 60629, 'cache_write': 2171}

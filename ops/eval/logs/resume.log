@@ -1,0 +1,20 @@
+[INFO] [1797141054.808685910] [mission_agent]: agent ready (model claude-opus-5-5, fallback False, 승인 모드 none, API https://api.baze.co/v1/gateway/claude)
+[INFO] [1797141059.431883644] [mission_agent]: user: {'text': '들고 있는 캔 쓰레기통에 마저 버리고 출발점으로 와'}
+[INFO] [1797141064.202262737] [mission_agent]: text: {'text': 'Stow done, at TRASH, likely still near the stand. Need backoff next.'}
+[INFO] [1797141064.202697303] [mission_agent]: tool: {'name': 'backoff', 'reason': '캔을 집은 뒤 받침에 붙어 있어 Nav2 이동 전 후진'}
+[INFO] [1797141064.506989807] [mission_agent]: result: {'ok': True, 'message': '0.30 m 후진'}
+[INFO] [1797141066.844284801] [mission_agent]: tool: {'name': 'go_bin', 'reason': '들고 있는 캔을 버리러 쓰레기통 앞(BIN)으로 이동'}
+[INFO] [1797141067.648898341] [mission_agent]: result: {'ok': True, 'message': 'BIN 도착'}
+[INFO] [1797141069.699004125] [mission_agent]: tool: {'name': 'align', 'reason': '캔을 정확히 넣기 위해 라이다로 쓰레기통 정렬'}
+[INFO] [1797141070.203633061] [mission_agent]: result: {'ok': True, 'message': '쓰레기통 정렬 완료'}
+[INFO] [1797141072.551912123] [mission_agent]: tool: {'name': 'drop', 'reason': '들고 있는 캔을 쓰레기통에 넣기'}
+[INFO] [1797141073.156840365] [mission_agent]: result: {'ok': True, 'message': '쓰레기통에 넣기 완료'}
+[INFO] [1797141075.442154253] [mission_agent]: tool: {'name': 'stow', 'reason': '복귀 이동 전 팔 접기'}
+[INFO] [1797141075.746089124] [mission_agent]: result: {'ok': True, 'message': '팔 접기 완료'}
+[INFO] [1797141079.214564424] [mission_agent]: tool: {'name': 'backoff', 'reason': '쓰레기통에 붙어 있어 Nav2 이동 전 후진'}
+[INFO] [1797141079.518849443] [mission_agent]: result: {'ok': True, 'message': '0.30 m 후진'}
+[INFO] [1797141082.195845865] [mission_agent]: tool: {'name': 'go_start', 'reason': '캔 버리기를 마쳐 출발점(START)으로 복귀'}
+[INFO] [1797141083.001684499] [mission_agent]: result: {'ok': True, 'message': 'START 도착'}
+[INFO] [1797141087.356409865] [mission_agent]: text: {'text': '들고 있던 캔을 쓰레기통에 넣고 출발점으로 돌아왔습니다. 캔을 집은 뒤 받침에서 후진하는 단계부터 이어서 했고, 이후 쓰레기통 이동, 정렬, 넣기, 팔 접기, 후진, 출발점 복귀가 모두 한 번에 성공했습니다. 다만 이번 실행은 실제 로봇이 아닌 모의(mock) 모드였으니, 실제로 버려졌는지는 현장에서 따로 확인해야 합니다.'}
+[INFO] [1797141087.356830995] [mission_agent]: done: {'text': '명령 처리 끝'}
+[INFO] [1797141087.357199216] [mission_agent]: usage: {'requests': 9, 'input': 20, 'output': 932, 'cache_read': 22346, 'cache_write': 3366}

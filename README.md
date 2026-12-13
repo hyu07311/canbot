@@ -29,6 +29,7 @@ START ─Nav2─▶ TRASH ─YOLO 접근─▶ 집기 ─Nav2─▶ BIN ─라�
 - **OpenMANIPULATOR-X 해석적 역기구학** `omx_ik.py` (놓기 동작용)
 - 시연 뒤, 별도 레포 [omy-motion-planner](https://github.com/hyu07311/omy-motion-planner) 에서 직접 만든 C++ 모션 플래닝 라이브러리로
   이 로봇의 IK · 놓기 동작을 [교차 검증](#검증)
+- 시연 뒤 확장: 자연어로 지시하는 **데스크톱 앱 + AI 에이전트** ([`ops/`](ops/README.md)) — 아래 [자연어 운영](#자연어-운영--데스크톱-앱--ai-에이전트-시연-뒤) 참고
 
 ## 시스템 구조
 
@@ -79,6 +80,17 @@ mission_node.py ─┬─ Nav2 navigate_to_pose ──────────�
 | **IK 교차 검증** (시연 뒤) | 이 레포의 해석적 IK 두 벌을 URDF 기반 C++ FK 로 채점, 2000 개 목표 ([결과](https://github.com/hyu07311/omy-motion-planner/blob/main/motion_cpp_results/omx_ik/FINDINGS.md)) | mission `omx_ik.py`: URDF 와 1e-13 mm 안으로 일치.<br>`pick&place/.../omx_ik.py`: joint1 축 오프셋 12 mm 를 팔 반경으로 계산 → 위치 오차 0.024·sin(\|yaw\|/2) (yaw 70° 에서 약 14 mm). 캔을 정면에 두고 집어 yaw 가 작고, 놓기 오차는 통 반지름 95 mm 안이라 시연에서는 드러나지 않음 (분석 결과, 실기 미확인). 기존 단위 테스트는 같은 모델의 FK ↔ IK 왕복만 봐서 못 잡음 |
 | **놓기 경로** (시연 뒤) | `arm_server` 놓기 계산을 그대로 재현, 통 위치 314 가지 (정렬 ±15° · 0.18~0.30 m 까지), 쥔 캔 포함 충돌 검사 ([결과](https://github.com/hyu07311/omy-motion-planner/blob/main/motion_cpp_results/tb3_drop/FINDINGS.md)) | 직접 이동 경로가 통에 닿는 경우 0 → 계획기 추가 불필요. URDF 메쉬상 접은 자세에서 link5 가 link2 에 10.9 mm 겹침 (실기 미확인) |
 
+## 자연어 운영 — 데스크톱 앱 + AI 에이전트 (시연 뒤)
+
+`mission_node.py` 의 14단계를 수정 없이 ROS 서비스로 감싸고, rosbridge 로 연결한 데스크톱 앱(PySide6)에서
+"캔 전부 치워줘" 처럼 말로 지시하면 LLM 에이전트(Claude, tool use)가 단계 순서와 실패 대응을 정한다.
+에이전트가 쓸 수 있는 도구는 상태 조회 · 검증된 단계 실행 두 개뿐이고, 바퀴가 움직이는 단계는 앱에서 사람이 승인하며,
+비상 정지 시 속도 명령 차단 · Nav2 목표 취소 후 재시도를 막는다.
+
+mock 미션 서버로 8개 시나리오 자동 평가: **7/8 통과** (정상 · 집기 실패 복구 · 캔 없음 · 중간 이어하기 · 승인 거절 ·
+비상 정지 · 능력 밖 명령). 실패 1건은 "캔 전부" 에서 개수를 모를 때의 종료 조건이 프롬프트에 없어 2개 수거 후 되물은 경우
+([결과표](ops/eval/RESULTS.md)). 실기에서는 아직 안 돌려 봄.
+
 ## 실행
 
 | 단계 | 명령 | 설명 |
@@ -112,6 +124,7 @@ ROBOTIS [TurtleBot3 Manipulation](https://emanual.robotis.com/docs/en/platform/t
 
 | 폴더 | 내용 |
 |---|---|
+| [`ops/`](ops/README.md) | (시연 뒤) 데스크톱 앱 · AI 에이전트 · 미션 서비스 래퍼 · mock · 시나리오 평가 |
 | [`aruco/turtlebot3_mission/`](aruco/turtlebot3_mission/README.md) | **시나리오** (`mission_node`), 팔 서비스 (`arm_server`), 라이다 쓰레기통 정렬 (`bin_lidar_aligner`), OMX IK |
 | [`slam_nav2/`](slam_nav2/README.md) | 맵핑 · Nav2 · 웨이포인트 · 시연 시작 (`demo.sh`, `nav2_start`) · 카메라 점검 · 시뮬레이션 (`sim/`) · 시연 지도 (`maps/`) |
 | [`pick&place/`](pick%26place/README.md) | D435i + YOLO 캔 인식 → 집기 → 놓기 (`omx_cola_grasp`), 손목 카메라 보정 |

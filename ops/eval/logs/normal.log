@@ -1,0 +1,33 @@
+[INFO] [1797140851.086232988] [mission_agent]: agent ready (model claude-opus-5-5, fallback False, 승인 모드 none, API https://api.baze.co/v1/gateway/claude)
+[INFO] [1797140852.762106296] [mission_agent]: user: {'text': '캔 하나 주워서 쓰레기통에 버리고 출발점으로 돌아와'}
+[INFO] [1797140857.078288381] [mission_agent]: tool: {'name': 'init', 'reason': '초기 위치가 아직 설정되지 않아 출발점(START) 기준으로 초기 위치를 잡고 Nav2 준비를 확인합니다'}
+[INFO] [1797140857.282683065] [mission_agent]: result: {'ok': True, 'message': 'START 초기 위치 설정 · Nav2 준비 완료'}
+[INFO] [1797140860.209277702] [mission_agent]: tool: {'name': 'go_trash', 'reason': '캔을 주우러 TRASH 지점으로 이동합니다 (팔은 접힌 상태)'}
+[INFO] [1797140861.015398769] [mission_agent]: result: {'ok': True, 'message': 'TRASH 도착'}
+[INFO] [1797140863.313786020] [mission_agent]: tool: {'name': 'look', 'reason': '손목 카메라로 앞쪽 바닥의 캔을 보기 위해 팔을 관측 자세로 바꿉니다'}
+[INFO] [1797140863.618891178] [mission_agent]: result: {'ok': True, 'message': '관측 자세'}
+[INFO] [1797140865.705783947] [mission_agent]: tool: {'name': 'detect', 'reason': 'YOLO로 캔 위치를 찾습니다'}
+[INFO] [1797140865.910403556] [mission_agent]: result: {'ok': True, 'message': '캔 인식 (0.42 m 앞)'}
+[INFO] [1797140868.099561348] [mission_agent]: tool: {'name': 'approach', 'reason': '0.42 m 앞의 캔을 집을 수 있도록 0.20 m 거리까지 정면으로 접근합니다'}
+[INFO] [1797140868.604278006] [mission_agent]: result: {'ok': True, 'message': '카메라 → 캔 0.20 m 까지 접근'}
+[INFO] [1797140870.885758614] [mission_agent]: tool: {'name': 'pick', 'reason': '0.20 m 앞까지 접근한 캔을 그리퍼로 집습니다'}
+[INFO] [1797140871.692066831] [mission_agent]: result: {'ok': True, 'message': '집기 성공'}
+[INFO] [1797140874.071606343] [mission_agent]: tool: {'name': 'stow', 'reason': '캔을 쥔 채 Nav2로 이동하기 전에 팔을 접습니다'}
+[INFO] [1797140874.375874204] [mission_agent]: result: {'ok': True, 'message': '팔 접기 완료'}
+[INFO] [1797140876.674371406] [mission_agent]: tool: {'name': 'backoff', 'reason': '받침에 붙어 있으면 Nav2가 중단되므로 먼저 천천히 후진합니다'}
+[INFO] [1797140876.978481324] [mission_agent]: result: {'ok': True, 'message': '0.30 m 후진'}
+[INFO] [1797140879.495251558] [mission_agent]: tool: {'name': 'go_bin', 'reason': '집은 캔을 버리러 쓰레기통 앞(BIN)으로 이동합니다'}
+[INFO] [1797140880.300082421] [mission_agent]: result: {'ok': True, 'message': 'BIN 도착'}
+[INFO] [1797140882.810866919] [mission_agent]: tool: {'name': 'align', 'reason': '캔을 정확히 넣기 위해 라이다로 쓰레기통에 맞춰 정렬합니다'}
+[INFO] [1797140883.316100964] [mission_agent]: result: {'ok': True, 'message': '쓰레기통 정렬 완료'}
+[INFO] [1797140885.522240942] [mission_agent]: tool: {'name': 'drop', 'reason': '정렬된 쓰레기통에 캔을 넣습니다'}
+[INFO] [1797140886.126963053] [mission_agent]: result: {'ok': True, 'message': '쓰레기통에 넣기 완료'}
+[INFO] [1797140888.334911946] [mission_agent]: tool: {'name': 'stow', 'reason': '출발점으로 돌아가기 전에 팔을 접습니다'}
+[INFO] [1797140888.639161390] [mission_agent]: result: {'ok': True, 'message': '팔 접기 완료'}
+[INFO] [1797140891.024733695] [mission_agent]: tool: {'name': 'backoff', 'reason': '쓰레기통에 붙은 채로 Nav2를 시작하면 중단되므로 먼저 후진합니다'}
+[INFO] [1797140891.328847696] [mission_agent]: result: {'ok': True, 'message': '0.30 m 후진'}
+[INFO] [1797140893.885747354] [mission_agent]: tool: {'name': 'go_start', 'reason': '캔을 버렸으니 출발점(START)으로 돌아갑니다'}
+[INFO] [1797140894.691403401] [mission_agent]: result: {'ok': True, 'message': 'START 도착'}
+[INFO] [1797140897.610741449] [mission_agent]: text: {'text': 'TRASH 지점에서 캔 1개를 찾아 집었고, 쓰레기통에 넣은 뒤 출발점(START)으로 돌아왔습니다. 모든 단계가 재시도 없이 성공했습니다. 지금 팔은 접혀 있고 손에 든 캔은 없으며, 남은 문제는 없습니다.'}
+[INFO] [1797140897.611105343] [mission_agent]: done: {'text': '명령 처리 끝'}
+[INFO] [1797140897.611410466] [mission_agent]: usage: {'requests': 16, 'input': 34, 'output': 1624, 'cache_read': 48425, 'cache_write': 1855}

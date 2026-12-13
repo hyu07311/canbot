@@ -1,0 +1,9 @@
+[INFO] [1797141106.112978078] [mission_agent]: agent ready (model claude-opus-5-5, fallback False, 승인 모드 none, API https://api.baze.co/v1/gateway/claude)
+[INFO] [1797141107.608723703] [mission_agent]: user: {'text': '캔 하나 주워서 쓰레기통에 버리고 출발점으로 돌아와'}
+[INFO] [1797141113.147985859] [mission_agent]: tool: {'name': 'init', 'reason': '초기 위치가 아직 없어서 START 위치를 설정하고 Nav2 준비 상태를 확인함'}
+[INFO] [1797141115.155159539] [mission_agent]: result: {'ok': True, 'message': 'START 초기 위치 설정 · Nav2 준비 완료'}
+[INFO] [1797141117.477710527] [mission_agent]: tool: {'name': 'go_trash', 'reason': '캔을 주우러 TRASH 지점으로 이동 (팔은 접힌 상태)'}
+[INFO] [1797141117.981608131] [mission_agent]: result: {'ok': False, 'message': '비상 정지로 중단'}
+[INFO] [1797141122.223133745] [mission_agent]: text: {'text': '로봇이 비상 정지되어 작업을 멈췄습니다. 출발점 초기 위치 설정과 Nav2 준비(init)는 끝났지만, 쓰레기 있는 곳(TRASH)으로 가던 중 비상 정지로 중단되어 캔은 아직 줍지 못했습니다. 정지된 원인(장애물, 사람 접근 등)을 확인하고 비상 정지를 풀어 주신 뒤 다시 명령하시면 TRASH 이동부터 이어서 하겠습니다.'}
+[INFO] [1797141122.223789185] [mission_agent]: done: {'text': '명령 처리 끝'}
+[INFO] [1797141122.224324680] [mission_agent]: usage: {'requests': 4, 'input': 10, 'output': 550, 'cache_read': 9060, 'cache_write': 305}
